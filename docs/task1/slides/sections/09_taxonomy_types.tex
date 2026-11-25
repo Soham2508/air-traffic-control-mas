@@ -1,0 +1,64 @@
+
+% Slide 9: Agent Types and Architectures
+
+\begin{frame}{Agent Types and Architectures}
+
+\small
+
+\begin{columns}[T]
+
+\begin{column}{0.48\textwidth}
+
+\begin{block}{Types by Purpose}
+\begin{itemize}
+    \item Information agents:
+    A1, A2, A3
+
+    \item Information/collaborative agent:
+    A4
+
+    \item Collaborative agents:
+    A5, A6, A7
+
+    \item Interface-like agent:
+    A8
+\end{itemize}
+\end{block}
+
+\end{column}
+
+\begin{column}{0.48\textwidth}
+
+\begin{block}{Architectures}
+\begin{itemize}
+    \item Reactive:
+    A1, A2, A3, A7, A8 (situation--action)
+
+    \item Deliberative:
+    A5, A6 (world model + planning)
+
+    \item Hybrid:
+    A4 (separation rule + ranking)
+\end{itemize}
+\end{block}
+
+\end{column}
+
+\end{columns}
+
+\vspace{0.05cm}
+
+\begin{block}{Agent 5: BDI-like Planning}
+\begin{itemize}\setlength{\itemsep}{0pt}
+    \item Beliefs: trajectories, conflicts, aircraft limits
+    \item Desires: conflict-free traffic, minimum deviation
+    \item Intentions: solve the highest-ranked conflict first
+    \item Plans: the chosen manoeuvres
+\end{itemize}
+\end{block}
+
+\centering
+\scriptsize
+Federated organisation via the Flow \textperiodcentered{} Agentification: detection logic re-coded, CrewAI adapter as translator.
+
+\end{frame}
