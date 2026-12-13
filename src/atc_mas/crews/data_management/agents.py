@@ -9,12 +9,24 @@ from crewai import Agent
 from atc_mas.crews.common import agent_llm_kwargs
 
 
-def create_data_steward_agent(llm: Any | None = None) -> Agent:
-    """Agent that handles input scenario data."""
+def create_airspace_loader_agent(llm: Any | None = None) -> Agent:
+    """Build the agent responsible for loading airspace data."""
     return Agent(
-        role="Airspace Data Steward",
-        goal="Validate and report on airspace, aircraft, and flight plan data.",
-        backstory="You prepare and inspect flight scenarios for the simulated ATC system.",
+        role="Airspace Loader",
+        goal="Load the airspace network and prepare its waypoints and connections for analysis.",
+        backstory="You work with airspace maps, waypoints, and routes in simulated ATC scenarios.",
+        allow_delegation=False,
+        verbose=False,
+        **agent_llm_kwargs(llm),
+    )
+
+
+def create_flight_data_checker_agent(llm: Any | None = None) -> Agent:
+    """Build the agent responsible for checking aircraft and flight-plan data."""
+    return Agent(
+        role="Flight Data Checker",
+        goal="Check aircraft specifications and flight plans for consistency and validity.",
+        backstory="You prepare consistent aircraft and flight-plan data for ATC analysis.",
         allow_delegation=False,
         verbose=False,
         **agent_llm_kwargs(llm),

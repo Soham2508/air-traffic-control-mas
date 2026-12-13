@@ -11,16 +11,16 @@ from typing import Any
 
 from crewai import Crew, Process
 
-from atc_mas.crews.reporting.agents import create_report_writer_agent
+from atc_mas.crews.reporting.agents import create_atc_reporter_agent
 from atc_mas.crews.reporting.tasks import create_summary_task
 
 
 def build_reporting_crew(llm: Any | None = None) -> Crew:
     """Build (but do not run) the Reporting Crew."""
-    writer = create_report_writer_agent(llm)
+    reporter = create_atc_reporter_agent(llm)
     return Crew(
-        agents=[writer],
-        tasks=[create_summary_task(writer)],
+        agents=[reporter],
+        tasks=[create_summary_task(reporter)],
         process=Process.sequential,
         verbose=False,
     )
