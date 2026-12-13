@@ -2,11 +2,11 @@
 
 \subsection{Architectural Addition: Airspace Restrictions Crew}
 
-Following lecturer feedback on Task~1, the Safety Validation \& Quality Assurance Crew was removed because it duplicated conflict detection already performed by the Surveillance \& Conflict Crew. After Tactical Resolution proposes amended flight plans, the Conflict Detector runs again on those plans. This re-detection checks both whether the original conflicts remain and whether an amendment introduced new aircraft-to-aircraft conflicts; unresolved cases can return to Tactical Resolution subject to the retry limit.
+The former Safety Validation \& Quality Assurance Crew repeated the aircraft-to-aircraft conflict detection already performed by the Surveillance \& Conflict Crew. The re-check therefore reuses the Conflict Detector after Tactical Resolution proposes amended flight plans. Rejected manoeuvres can return to Tactical Resolution, up to the retry limit; \texttt{UNRESOLVED} conflicts do not return because the manoeuvre catalogue and airspace graph have already been exhausted. When a restrictions file is provided, the Restrictions Analyst also re-runs T7 on amended flights.
 
 The five specialised crews are Data Management, Airspace Restrictions, Surveillance \& Conflict, Tactical Resolution, and Reporting. The new Airspace Restrictions Crew checks a different class of safety condition: whether a flight plan enters airspace restricted by weather cells, closed waypoints or edges, or closed flight levels during an active time window. These are restrictions on the airspace itself, whereas conflict detection checks aircraft against aircraft. The Restrictions Analyst uses T7, the ConstraintCheckerTool, to identify affected flights and provide Tactical Resolution with the blocked elements.
 
-\textbf{Alternatives considered.} We considered a Flight Negotiation crew, which would choose which aircraft manoeuvres using priority or delay costs, and a Case Memory crew, which would reuse successful fixes from previous runs. Airspace Restrictions was selected because it adds a distinct check, reuses the restrictions data and T7 tool already designed, and requires less implementation effort. A separate weather crew was not needed: restrictions and weather cells are static scenario inputs handled by the same airspace-constraints specialist.
+\textbf{Alternatives considered.} We considered a Flight Negotiation crew, which would choose which aircraft manoeuvres using priority or delay costs, and a Case Memory crew, which would reuse successful fixes from previous runs. Airspace Restrictions was selected because it adds a distinct check, reuses the restrictions data and T7 tool already designed, and requires less implementation effort. A separate weather crew was not needed: restrictions and weather cells are static scenario inputs handled by the same airspace-constraints specialist. Trajectory prediction and conflict detection remain separate agents so their intermediate results can be tested independently.
 
 The overall crew workflow is shown in Fig.~\ref{fig:flow}.
 
@@ -34,6 +34,22 @@ This crew prepares and validates the input data before it enters the surveillanc
         \item \textit{Who it is:} An agent that checks and prepares aircraft and flight-plan data.
         \item \textit{Main Task:} Read the aircraft specifications and flight-plan JSON files, match each aircraft to its flight plan, check timestamp order, and convert the data into consistent Pydantic \texttt{FlightPlanModel} instances.
         \item \textit{Tool:} \texttt{T2 -- FlightDataNormalizerTool}.
+    \end{itemize}
+
+\end{itemize}
+
+
+\subsubsection{Airspace Restrictions Crew}
+
+This crew checks flight plans against the optional airspace restrictions input. Router~R sends plans to it only when a restrictions file is present; when amended flights are produced, it re-runs T7 on those flights.
+
+\begin{itemize}[leftmargin=*]
+
+    \item \textbf{Agent 7: Restrictions Analyst}
+    \begin{itemize}
+        \item \textit{Who it is:} An airspace-constraints specialist that identifies restrictions active along planned flights.
+        \item \textit{Main Task:} Read the restrictions input and find flights that enter a restricted waypoint, edge, or flight level during its active time window. Re-check amended flights when the restrictions file is present, and give Tactical Resolution the blocked elements to avoid.
+        \item \textit{Tool:} \texttt{T7 -- ConstraintCheckerTool}.
     \end{itemize}
 
 \end{itemize}
@@ -85,22 +101,6 @@ This crew develops possible actions to resolve the conflicts identified by the s
 \end{itemize}
 
 
-\subsubsection{Airspace Restrictions Crew}
-
-This crew checks flight plans against the optional airspace restrictions input. It runs only when a restrictions file is present; aircraft-to-aircraft conflict checks remain with the Surveillance \& Conflict Crew.
-
-\begin{itemize}[leftmargin=*]
-
-    \item \textbf{Agent 7: Restrictions Analyst}
-    \begin{itemize}
-        \item \textit{Who it is:} An airspace-constraints specialist that identifies restrictions active along planned flights.
-        \item \textit{Main Task:} Read the optional restrictions input and find flights that enter a restricted waypoint, edge, or flight level during its active time window. Give Tactical Resolution the blocked elements to avoid.
-        \item \textit{Tool:} \texttt{T7 -- ConstraintCheckerTool}.
-    \end{itemize}
-
-\end{itemize}
-
-
 \subsubsection{Reporting Crew}
 
 This crew collects the results from the other crews and prepares the final output.
@@ -110,7 +110,7 @@ This crew collects the results from the other crews and prepares the final outpu
     \item \textbf{Agent 8: ATC Reporter}
     \begin{itemize}
         \item \textit{Who it is:} An agent that prepares the final air traffic control report.
-        \item \textit{Main Task:} Collect the airspace information, detected conflicts, proposed manoeuvres and validation results. Explain the decisions in a structured Markdown ATC report. Give each flight one final status: \texttt{CLEARED}, \texttt{CLEARED WITH AMENDMENT}, or \texttt{NOT CLEARED}.
+        \item \textit{Main Task:} Collect the airspace information, detected conflicts, proposed manoeuvres and re-check results. Explain the decisions in a structured Markdown ATC report. Give each flight one final status: \texttt{CLEARED}, \texttt{CLEARED WITH AMENDMENT}, or \texttt{NOT CLEARED}.
         \item \textit{Tool:} \texttt{T8 -- MarkdownReportRendererTool}.
     \end{itemize}
 
@@ -120,7 +120,7 @@ This crew collects the results from the other crews and prepares the final outpu
 
 \subsection{Design Rationale and Safety Considerations}
 
-The proposed architecture separates data preparation, airspace restriction checks, surveillance, tactical planning, and reporting. Conflict re-detection after an amendment checks the wider traffic situation before a final clearance status is assigned. If conflicts remain, the workflow can return the case to Tactical Resolution up to the retry limit; affected flights must not be reported as cleared when conflicts remain unresolved.
+The proposed architecture separates data preparation, airspace restriction checks, surveillance, tactical planning, and reporting. Conflict re-detection after an amendment checks the wider traffic situation before a final clearance status is assigned, and T7 is re-run on amended flights when a restrictions file is provided. Rejected manoeuvres can return to Tactical Resolution up to the retry limit; affected flights must not be reported as cleared when conflicts remain unresolved.
 
 
 The crews use specialised tools to support agent decision-making, following the design principle described in Section~\ref{sec:principle}.

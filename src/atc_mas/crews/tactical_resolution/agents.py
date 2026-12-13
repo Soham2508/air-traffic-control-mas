@@ -13,7 +13,7 @@ def create_flight_change_planner_agent(llm: Any | None = None) -> Agent:
     return Agent(
         role="Flight Change Planner",
         goal="Propose flight-level, speed, or departure-time changes for detected conflicts.",
-        backstory="Plans potential resolution maneuvers. Tactical resolution is not implemented in this scaffold.",
+        backstory="You plan safe flight changes that address detected conflicts and respect aircraft limits.",
         allow_delegation=False,
         verbose=False,
         **agent_llm_kwargs(llm),

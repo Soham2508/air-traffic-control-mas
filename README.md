@@ -54,10 +54,11 @@ atc-mas/
 │       │   └── crewai_tools.py        # CrewAI BaseTool adapter
 │       ├── crews/
 │       │   ├── common.py
-│       │   ├── data_management/       # Data Steward agent & crew
-│       │   ├── surveillance_conflict/ # Conflict Analyst agent & crew
-│       │   ├── tactical_resolution/   # Maneuver Planner agent & crew (Stub)
-│       │   └── reporting/             # Report Writer agent & crew
+│       │   ├── data_management/        # Airspace Loader and Flight Data Checker
+│       │   ├── airspace_restrictions/  # Restrictions Analyst
+│       │   ├── surveillance_conflict/  # Aircraft Tracker and Conflict Detector
+│       │   ├── tactical_resolution/    # Flight Change Planner and Route Planner
+│       │   └── reporting/              # ATC Reporter
 │       ├── flows/
 │       │   ├── routing.py             # Pure routing logic
 │       │   └── atc_flow.py            # CrewAI Flow with conditional branch

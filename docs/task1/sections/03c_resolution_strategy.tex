@@ -82,16 +82,16 @@ The order of preference reflects how much each manoeuvre changes the original fl
 \end{enumerate}
 A selected manoeuvre always removes its conflict and never creates a new one. Each step therefore closes at least one conflict, so the procedure always finishes, after at most as many steps as there were conflicts.
 
-\subsubsection{Validation and Retry Rule}\label{sec:retry-rule}
+\subsubsection{Re-check and Retry Rule}\label{sec:retry-rule}
 
-Agent~7 (Safety Checker) re-runs T4 on the full set of modified flight plans and T7 on every modified flight. It marks each \texttt{PROPOSED} manoeuvre as \texttt{VALIDATED} or \texttt{REJECTED}. Each rejection carries one reason:
+After Tactical Resolution proposes amended flight plans, the Surveillance \& Conflict Crew re-runs T4 on the full set of plans. When a restrictions file is provided, the Restrictions Analyst also re-runs T7 on the amended flights. The flow marks each \texttt{PROPOSED} manoeuvre as \texttt{VALIDATED} when both applicable checks pass, or \texttt{REJECTED} when a check fails. Each rejection carries one reason:
 \begin{itemize}
     \item \texttt{SECONDARY\_CONFLICT}: the modified flight is in conflict with another aircraft;
     \item \texttt{TARGET\_NOT\_RESOLVED}: the original conflict still exists;
     \item \texttt{LIMIT\_VIOLATION}: an aircraft limit is exceeded;
     \item \texttt{RESTRICTION\_VIOLATION}: a restricted area or flight level is used (only when the optional restrictions file is provided).
 \end{itemize}
-Since T5 has already filtered the candidates, rejections should be rare. They catch the cases that T5 cannot see: restricted airspace, and mistakes made by an LLM agent when it copies a manoeuvre into the flight plan. For this reason, the independent check of the Safety Validation \& QA crew is not redundant.
+Since T5 has already filtered the candidates, rejections should be rare. The re-checks catch restricted-airspace violations and mistakes made when a manoeuvre is copied into the flight plan, while T4 detects any remaining or newly introduced aircraft-to-aircraft conflicts. This reuses the existing Surveillance \& Conflict Crew instead of duplicating its conflict-detection responsibility.
 
 Router~C then applies the following rule, with at most $N = 2$ planning attempts:
 \begin{itemize}
@@ -103,7 +103,7 @@ Router~C then applies the following rule, with at most $N = 2$ planning attempts
 
 \subsubsection{Clearance Statuses}\label{sec:clearance-statuses}
 
-The design uses two levels of status. \emph{Manoeuvre statuses} are set by Agents~5 and~7. A manoeuvre can be \texttt{PROPOSED}, \texttt{VALIDATED}, \texttt{REJECTED} or \texttt{UNRESOLVED}, matching the status values already defined in the code skeleton. \emph{Flight clearance statuses} are set only by Agent~8 (ATC Reporter), which applies the rules of Table~\ref{tab:clearance} from top to bottom. The first rule that matches decides the status.
+The design uses two levels of status. \emph{Manoeuvre statuses} are set by Tactical Resolution and the deterministic re-check steps. A manoeuvre can be \texttt{PROPOSED}, \texttt{VALIDATED}, \texttt{REJECTED} or \texttt{UNRESOLVED}, matching the status values already defined in the code skeleton. \emph{Flight clearance statuses} are set only by Agent~8 (ATC Reporter), which applies the rules of Table~\ref{tab:clearance} from top to bottom. The first rule that matches decides the status.
 
 \begin{table}[H]
 \centering
@@ -145,6 +145,6 @@ Delay $+300$\,s             & Kept    & AC1 reaches B after 225\,s, before AC2 d
 \end{tabularx}
 \end{table}
 
-The first candidate is a climb from FL300 to FL320. Both aircraft have the same options and the same departure time, so the aircraft with the larger identifier, AC2, is changed. Agent~7 marks the manoeuvre as \texttt{VALIDATED}, provided that the service ceiling of AC2 is at least 32\,000\,ft. Agent~8 then reports AC1 as \texttt{CLEARED} and AC2 as \texttt{CLEARED WITH AMENDMENT}.
+The first candidate is a climb from FL300 to FL320. Both aircraft have the same options and the same departure time, so the aircraft with the larger identifier, AC2, is changed. T4 confirms that the manoeuvre removes the conflict, and T7 also checks it when a restrictions file is provided. If the applicable checks pass and AC2's service ceiling is at least 32\,000\,ft, the manoeuvre is marked \texttt{VALIDATED}. Agent~8 then reports AC1 as \texttt{CLEARED} and AC2 as \texttt{CLEARED WITH AMENDMENT}.
 
 The example also shows an effect of including the limit in the conflict definition (at most 1000\,ft). Changing one flight level from a shared level leaves exactly 1000\,ft between the aircraft, which still counts as a conflict, so T5 removes this candidate.
