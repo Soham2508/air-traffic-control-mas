@@ -10,7 +10,10 @@ from atc_mas.crews.surveillance_conflict.agents import (
     create_aircraft_tracker_agent,
     create_conflict_detector_agent,
 )
-from atc_mas.crews.surveillance_conflict.tasks import create_detect_conflicts_task, create_track_aircraft_task
+from atc_mas.crews.surveillance_conflict.tasks import (
+    create_detect_conflicts_task,
+    create_track_aircraft_task,
+)
 
 
 def build_surveillance_conflict_crew(llm: Any | None = None) -> Crew:

@@ -10,7 +10,10 @@ from atc_mas.crews.data_management.agents import (
     create_airspace_loader_agent,
     create_flight_data_checker_agent,
 )
-from atc_mas.crews.data_management.tasks import create_check_flight_data_task, create_load_airspace_task
+from atc_mas.crews.data_management.tasks import (
+    create_check_flight_data_task,
+    create_load_airspace_task,
+)
 
 
 def build_data_management_crew(llm: Any | None = None) -> Crew:
