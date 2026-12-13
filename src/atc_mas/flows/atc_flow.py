@@ -6,7 +6,7 @@ from crewai.flow.flow import Flow, listen, or_, router, start
 from pydantic import BaseModel, Field
 
 from atc_mas.config import SeparationMinima
-from atc_mas.flows.routing import Route, decide_route
+from atc_mas.flows.routing import Route, route_detection, route_inputs
 from atc_mas.models import ATCAnalysis
 from atc_mas.pipeline import run_analysis, write_outputs
 
@@ -45,7 +45,10 @@ class ATCFlow(Flow[ATCState]):
         if self.state.analysis is None:
             return Route.INVALID_INPUT.value
 
-        decision = decide_route(self.state.analysis.detection)
+        detection = self.state.analysis.detection
+        decision = route_inputs(detection.validation_issues)
+        if decision is Route.INPUT_VALID:
+            decision = route_detection(detection, violation_count=0)
         self.state.route = decision.value
         return decision.value
 
