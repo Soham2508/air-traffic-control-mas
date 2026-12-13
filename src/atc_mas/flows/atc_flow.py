@@ -27,8 +27,6 @@ class ATCState(BaseModel):
 class ATCFlow(Flow[ATCState]):
     """ATC Flow coordinating detection, conditional tactical resolution, and reporting."""
 
-    initial_state = ATCState
-
     @start()
     def detect_conflicts_step(self) -> None:
         """Run deterministic validation and conflict detection."""
@@ -48,17 +46,17 @@ class ATCFlow(Flow[ATCState]):
         detection = self.state.analysis.detection
         decision = route_inputs(detection.validation_issues)
         if decision is Route.INPUT_VALID:
-            decision = route_detection(detection, violation_count=0)
+            decision = route_detection(detection)
         self.state.route = decision.value
         return decision.value
 
-    @listen(Route.CONFLICTS_DETECTED.value)
+    @listen(Route.RESOLUTION_NEEDED.value)
     def tactical_resolution_step(self) -> None:
         """Route when conflicts are detected: tactical resolution placeholder."""
         # Tactical resolution placeholder: already marked NOT_IMPLEMENTED in analysis
         pass
 
-    @listen(or_(Route.NO_CONFLICTS.value, Route.INVALID_INPUT.value, tactical_resolution_step))
+    @listen(or_(Route.NO_RESOLUTION_NEEDED.value, Route.INVALID_INPUT.value, tactical_resolution_step))
     def reporting_step(self) -> ATCAnalysis:
         """Generate final outputs (JSON and Markdown report)."""
         if self.state.analysis is not None:
