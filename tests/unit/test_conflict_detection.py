@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from atc_mas.flows.routing import Route, decide_route
+from atc_mas.flows.routing import Route, route_detection
 from atc_mas.io.loaders import load_scenario
 from atc_mas.tools.conflict_detection import detect_conflicts
 
@@ -18,7 +18,7 @@ def test_conflict_detection_one_conflict():
     assert res.is_valid
     assert res.has_conflicts
     assert res.conflict_count == 1
-    assert decide_route(res) == Route.CONFLICTS_DETECTED
+    assert route_detection(res) == Route.RESOLUTION_NEEDED
 
 
 def test_conflict_detection_no_conflict():
@@ -31,5 +31,5 @@ def test_conflict_detection_no_conflict():
     assert res.is_valid
     assert not res.has_conflicts
     assert res.conflict_count == 0
-    assert decide_route(res) == Route.NO_CONFLICTS
+    assert route_detection(res) == Route.NO_RESOLUTION_NEEDED
 
