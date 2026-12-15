@@ -1,0 +1,23 @@
+[
+  {
+    "case_id": "C001",
+    "encounter": "HEAD_ON",
+    "vertical_distance_ft": 0.0,
+    "manoeuvre": "FLIGHT_LEVEL_CHANGE",
+    "value": 2000.0
+  },
+  {
+    "case_id": "C002",
+    "encounter": "CROSSING",
+    "vertical_distance_ft": 0.0,
+    "manoeuvre": "DEPARTURE_DELAY",
+    "value": 120.0
+  },
+  {
+    "case_id": "C003",
+    "encounter": "SAME_TRACK",
+    "vertical_distance_ft": 500.0,
+    "manoeuvre": "SPEED_CHANGE",
+    "value": -20.0
+  }
+]

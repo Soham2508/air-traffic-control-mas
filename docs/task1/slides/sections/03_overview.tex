@@ -80,11 +80,11 @@
 \node[crew] (sc) at (3.5,0)
     {2. Surveillance\\\& Conflict};
 
-\node[crew] (tr) at (7.0,0)
-    {3. Tactical\\Resolution};
+\node[crew] (cm) at (7.0,0)
+    {3. Case\\Memory};
 
-\node[crew] (sv) at (10.5,0)
-    {4. Safety\\Validation \& QA};
+\node[crew] (tr) at (10.5,0)
+    {4. Tactical\\Resolution};
 
 % ==========================================
 % ROW 2: DECISIONS
@@ -97,7 +97,7 @@
     {\shortstack{B: Conflicts\\found?}};
 
 \node[decision] (c) at (10.5,-1.8)
-    {C: Validated?};
+    {\shortstack{C: Re-check\\clean?}};
 
 % ==========================================
 % ROW 3: SHARED REPORTING DESTINATION
@@ -128,7 +128,7 @@
 \draw[process] (inputs.east) -- (dm.west);
 \draw[process] (dm.south) -- (a.north);
 \draw[process] (sc.south) -- (b.north);
-\draw[process] (sv.south) -- (c.north);
+\draw[process] (tr.south) -- (c.north);
 
 % ==========================================
 % A: VALID INPUT -> SURVEILLANCE
@@ -153,12 +153,12 @@
     {Invalid input};
 
 % ==========================================
-% B: CONFLICT FOUND -> TACTICAL
+% B: CONFLICT FOUND -> CASE MEMORY (RETRIEVE)
 % ==========================================
 \draw[process]
     (b.east) -- (5.25,-1.8)
     -- (5.25,0)
-    -- (tr.west);
+    -- (cm.west);
     
 \node[
     font=\scriptsize,
@@ -180,13 +180,15 @@
     {No conflicts};
 
 % ==========================================
-% TACTICAL -> SAFETY VALIDATION
+% CASE MEMORY (RETRIEVE) -> TACTICAL
 % ==========================================
 
-\draw[process] (tr.east) -- (sv.west);
+\draw[process] (cm.east) -- (tr.west);
+
+\node[lab] at (8.75,0.30) {Past cases};
 
 % ==========================================
-% C: VALIDATED -> REPORTING
+% C: CLEAN -> RETAIN CASES -> REPORTING
 % ==========================================
 
 \draw[success]
@@ -198,7 +200,7 @@
     fill=white,
     inner sep=2pt
 ] at (10.25,-2.85)
-    {Validated};
+    {\shortstack{Clean: retain\\cases (crew 3)}};
 
 % ==========================================
 % C: REJECTED -> TACTICAL RETRY
@@ -207,11 +209,11 @@
 \draw[retry]
     (c.east) -- (12.4,-1.8)
     -- (12.4,1.15)
-    -- (7.0,1.15)
+    -- (10.5,1.15)
     -- (tr.north);
 
-\node[lab] at (9.7,1.36)
-    {\textbf{Rejected}: retry if attempts $<N$};
+\node[lab] at (10.6,1.36)
+    {\textbf{Conflicts remain}: retry if attempts $<N$};
 
 % ==========================================
 % C: RETRY LIMIT REACHED -> REPORTING

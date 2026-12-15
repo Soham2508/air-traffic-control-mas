@@ -232,3 +232,7 @@ __marimo__/
 *.bbl
 *.blg
 docs/task1/**/*.pdf
+
+# Flow run artefacts (kept out of git)
+data/output/cases.json
+data/output/amended_flight_plans.json

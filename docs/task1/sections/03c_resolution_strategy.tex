@@ -13,7 +13,7 @@
 \setlength{\emergencystretch}{3em}
 \subsection{Resolution Strategy}\label{sec:resolution}
 
-This subsection describes the rules that the system follows from the moment a conflict is detected until each flight receives its final clearance status. Following the design principle of Section~\ref{sec:principle}, all distances, times and safety checks are computed by the deterministic tools T4, T5 and T7. The agents choose among the results returned by these tools and explain their choices. For the same input, the tools always return the same ranked list of candidates, and the agents can only choose from it.
+This subsection describes the rules that the system follows from the moment a conflict is detected until each flight receives its final clearance status. Following the design principle of Section~\ref{sec:principle}, all distances, times and safety checks are computed by the deterministic tools T4 and T5, and T7 supplies the resolutions that worked in earlier runs. The agents choose among the results returned by these tools and explain their choices. For the same input, the tools always return the same ranked list of candidates, and the agents can only choose from it.
 
 \subsubsection{Conflict Characterisation}\label{sec:conflict-characterisation}
 
@@ -76,28 +76,26 @@ The order of preference reflects how much each manoeuvre changes the original fl
     \item For the highest-ranked conflict, T5 builds every manoeuvre in the catalogue for both aircraft (up to 11 for each one). It applies each candidate to a copy of the flight plans and re-runs the same detection code as T4 against all the traffic.
     \item T5 removes a candidate if the original conflict remains, if a new conflict appears, or if an aircraft limit is exceeded.
     \item T5 sorts the remaining candidates by type (in the order of Table~\ref{tab:manoeuvres}), then by size (smallest first), then in a fixed direction order (climb before descent, slower before faster). If both aircraft have the same option, the aircraft that has not been changed yet is preferred, then the one with the later departure (first come, first served), and finally the one with the larger identifier.
-    \item Agent~5 selects a candidate from this list only. It takes the first one, unless it gives a reason for another choice, for example a rejection reason from a previous attempt.
+    \item Agent~5 selects a candidate from this list only. If a candidate matches a case retrieved by Agent~7 (same manoeuvre type and size), Agent~5 takes it first, because the same manoeuvre already resolved a similar conflict. Otherwise it takes the first candidate, unless it gives a reason for another choice, for example a rejection reason from a previous attempt. A retrieved case that T5 has removed is never used.
     \item If no candidate remains, Agent~5 passes the conflict to Agent~6, which looks for alternative routes with T6. Each route is then checked by T5 in the same way. If no route passes, the conflict is marked \texttt{UNRESOLVED}.
     \item The selected manoeuvre is added to the flight plans with status \texttt{PROPOSED}. The list of conflicts is then recomputed, and the procedure repeats until only \texttt{UNRESOLVED} conflicts remain.
 \end{enumerate}
 A selected manoeuvre always removes its conflict and never creates a new one. Each step therefore closes at least one conflict, so the procedure always finishes, after at most as many steps as there were conflicts.
 
 \subsubsection{Validation and Retry Rule}\label{sec:retry-rule}
-% placeholder: Agent~7 (Restrictions Analyst) and RESTRICTION_VIOLATION in this subsection assume option A1; revisit after the crew decision
 
-The amended flight plans go back through the same checks as the original ones. Agent~4 (Conflict Detector) re-runs T4 on the full set of amended flight plans. When the restrictions file is provided, Agent~7 (Restrictions Analyst) also re-runs T7 on every amended flight. Conflict detection therefore exists only once in the system, and the same code decides whether a conflict exists before and after resolution. Aircraft limits are not checked again: T5 only builds candidates within the limits of Table~\ref{tab:manoeuvres}, and it writes the amended flight plans itself from the selected candidate, so no LLM agent retypes a value.
+The amended flight plans go back through the same checks as the original ones. Agent~4 (Conflict Detector) re-runs T4 on the full set of amended flight plans. Conflict detection therefore exists only once in the system, and the same code decides whether a conflict exists before and after resolution. Aircraft limits are not checked again: T5 only builds candidates within the limits of Table~\ref{tab:manoeuvres}, and it writes the amended flight plans itself from the selected candidate, so no LLM agent retypes a value.
 
 After the re-check, each \texttt{PROPOSED} manoeuvre is marked \texttt{VALIDATED} or \texttt{REJECTED}. Each rejection carries one reason:
 \begin{itemize}
     \item \texttt{SECONDARY\_CONFLICT}: the modified flight is in conflict with another aircraft (T4);
-    \item \texttt{TARGET\_NOT\_RESOLVED}: the original conflict still exists (T4);
-    \item \texttt{RESTRICTION\_VIOLATION}: the modified flight uses a closed waypoint, segment or flight level during its active window (T7, only when the restrictions file is provided).
+    \item \texttt{TARGET\_NOT\_RESOLVED}: the original conflict still exists (T4).
 \end{itemize}
-Since T5 tests every candidate against all the traffic, and Agents~5 and~6 avoid the elements that Agent~7 has blocked, rejections should be rare. The re-check confirms the plan as a whole once all manoeuvres are combined, and it catches an agent that selects a manoeuvre outside the ranked list.
+Since T5 tests every candidate against all the traffic, including the ones suggested by Case Memory, rejections should be rare. The re-check confirms the plan as a whole once all manoeuvres are combined, and it catches an agent that selects a manoeuvre outside the ranked list.
 
 Router~C then applies the following rule to the result of the re-check, with at most $N = 2$ planning attempts. One attempt is one run of the Tactical Resolution crew.
 \begin{itemize}
-    \item \emph{All manoeuvres validated:} the flow continues to Reporting.
+    \item \emph{All manoeuvres validated:} T7 retains the validated resolutions in the case base, Agent~7 reports them, and the flow continues to Reporting. Rejected manoeuvres are never retained, so the case base only holds resolutions that passed the re-check.
     \item \emph{Some manoeuvres rejected, first attempt:} the flow returns to Tactical Resolution with the rejected manoeuvres and their reasons. Validated manoeuvres are kept. Rejected ones are undone and cannot be proposed again for the same conflict. The new plans are then re-checked in the same way.
     \item \emph{Some manoeuvres rejected, second attempt:} the flow continues to Reporting, and the affected flights are marked \texttt{NOT CLEARED}.
 \end{itemize}
@@ -105,7 +103,7 @@ A re-check that reports invalid input never counts as resolved, so it leads to a
 
 \subsubsection{Clearance Statuses}\label{sec:clearance-statuses}
 
-The design uses two levels of status. \emph{Manoeuvre statuses} are set by Agent~5 (\texttt{PROPOSED}, \texttt{UNRESOLVED}) and by the re-check of Agents~4 and~7 (\texttt{VALIDATED}, \texttt{REJECTED}). A manoeuvre can be \texttt{PROPOSED}, \texttt{VALIDATED}, \texttt{REJECTED} or \texttt{UNRESOLVED}, matching the status values already defined in the code skeleton. \emph{Flight clearance statuses} are set only by Agent~8 (ATC Reporter), which applies the rules of Table~\ref{tab:clearance} from top to bottom. The first rule that matches decides the status.
+The design uses two levels of status. \emph{Manoeuvre statuses} are set by Agent~5 (\texttt{PROPOSED}, \texttt{UNRESOLVED}) and by the re-check of Agent~4 (\texttt{VALIDATED}, \texttt{REJECTED}). A manoeuvre can be \texttt{PROPOSED}, \texttt{VALIDATED}, \texttt{REJECTED} or \texttt{UNRESOLVED}, matching the status values already defined in the code skeleton. \emph{Flight clearance statuses} are set only by Agent~8 (ATC Reporter), which applies the rules of Table~\ref{tab:clearance} from top to bottom. The first rule that matches decides the status.
 
 \begin{table}[H]
 \centering

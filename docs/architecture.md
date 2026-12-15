@@ -10,18 +10,26 @@ The Air Traffic Control Multi-Agent System (ATC-MAS) is a batch-processing, simu
 
 ```mermaid
 flowchart TD
-    A["Input Data: GraphML Airspace, Aircraft JSON, Flight Plans JSON"] --> B["IO Loaders & Validation (Pydantic / NetworkX)"]
-    B --> C["Deterministic Conflict Detection (tools/conflict_detection.py)"]
-    C --> D{"Router: Any Conflicts?"}
-    D -- "Yes" --> E["Tactical Resolution Crew (Placeholder: NOT_IMPLEMENTED)"]
-    D -- "No / Invalid" --> F["Reporting Crew & Markdown Report Generator"]
-    E --> F
-    F --> G["Outputs: conflict_result.json & atc_report.md"]
+    IN["Inputs: GraphML airspace, aircraft JSON, flight plans JSON"] --> DM["1. Data Management"]
+    DM --> RA{"Router A: inputs valid?"}
+    RA -- "invalid_input" --> REP["5. Reporting"]
+    RA -- "input_valid" --> SC["2. Surveillance & Conflict"]
+    SC --> RB{"Router B: conflicts found?"}
+    RB -- "no_resolution_needed" --> REP
+    RB -- "resolution_needed" --> CMR["3. Case Memory: retrieve"]
+    CMR --> TR["4. Tactical Resolution (T5 not implemented yet)"]
+    TR --> RC2["2. Surveillance & Conflict: re-check amended plans"]
+    RC2 --> RC{"Router C: re-check clean?"}
+    RC -- "retry_resolution (attempt < 2)" --> TR
+    RC -- "all_resolved" --> CMS["3. Case Memory: retain"]
+    RC -- "not_cleared" --> REP
+    CMS --> REP
+    REP --> OUT["Outputs: conflict_result.json & atc_report.md"]
 ```
 
 ## 3. Key Components
 1. **Domain Models (`src/atc_mas/models.py`)**:
-   - Pydantic models for `Aircraft`, `FlightPlan`, `TrajectoryPoint`, `Conflict`, and `ConflictDetectionResult`.
+   - Pydantic models for `Aircraft`, `FlightPlan`, `TrajectoryPoint`, `Conflict`, `ConflictDetectionResult`, and the case base (`Case`).
    - Structured `ValidationIssue` tracking to ensure invalid data is never mistakenly treated as a zero-conflict scenario.
 2. **Deterministic Conflict Detection (`src/atc_mas/tools/conflict_detection.py`)**:
    - Pure mathematical implementation ported from `notebooks/reference/ConflictDetection.ipynb`.
@@ -30,10 +38,12 @@ flowchart TD
 3. **Crews (`src/atc_mas/crews/`)**:
    - `data_management`: Loads and verifies scenario data integrity.
    - `surveillance_conflict`: Runs deterministic conflict detection.
+   - `case_memory`: Retrieves similar past resolutions from the case base and retains re-checked ones (`tools/case_memory.py`).
    - `tactical_resolution`: Interface placeholder for Task 2 maneuver planning.
    - `reporting`: Assembles structured findings and executive summaries.
-4. **Flow & Router (`src/atc_mas/flows/atc_flow.py`)**:
-   - Coordinates execution with conditional branching based on `ConflictDetectionResult.has_conflicts`.
+4. **Flow & Routers (`src/atc_mas/main.py`, logic in `src/atc_mas/flows/routing.py`)**:
+   - Routers A, B and C decide on deterministic results only (validation issues, detected conflicts, re-check), with at most 2 planning attempts.
+   - `crewai flow plot` writes the diagram to `docs/task2/flow_plot/atc_flow.html`.
 5. **CLI (`src/atc_mas/cli.py`)**:
    - Run deterministic detection directly without needing any LLM API keys:
      ```bash

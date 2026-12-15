@@ -1,12 +1,27 @@
 
-% Slide 6: Tactical, Safety and Reporting
+% Slide 6: Case Memory, Tactical and Reporting
 
-\begin{frame}{Tactical, Safety and Reporting}
+\begin{frame}{Case Memory, Tactical and Reporting}
 
 \begin{columns}[T,onlytextwidth]
 
 \begin{column}{0.32\textwidth}
-\begin{block}{Crew 3: Tactical}
+\begin{block}{Crew 3: Case Memory}
+\scriptsize
+
+\textbf{A7: Case Memory Analyst}
+
+\vspace{0.15cm}
+Tool: T7
+
+\vspace{0.2cm}
+Retrieves past resolutions of similar conflicts before planning. After a clean re-check, retains the new ones.
+
+\end{block}
+\end{column}
+
+\begin{column}{0.32\textwidth}
+\begin{block}{Crew 4: Tactical}
 \scriptsize
 
 \textbf{A5: Flight Change Planner}
@@ -15,7 +30,7 @@
 Tool: T5
 
 \vspace{0.1cm}
-Proposes altitude changes, speed changes or departure delays within aircraft limits.
+Proposes altitude changes, speed changes or departure delays within aircraft limits, trying retrieved cases first.
 
 \vspace{0.3cm}
 
@@ -26,21 +41,6 @@ Tool: T6
 
 \vspace{0.1cm}
 Finds alternative routes through the airspace network.
-
-\end{block}
-\end{column}
-
-\begin{column}{0.32\textwidth}
-\begin{block}{Crew 4: Safety}
-\scriptsize
-
-\textbf{A7: Safety Checker}
-
-\vspace{0.15cm}
-Tools: T4, T7
-
-\vspace{0.2cm}
-Independently checks proposed changes for original and secondary conflicts. Marks each proposal as \texttt{VALIDATED} or \texttt{REJECTED}, with a reason.
 
 \end{block}
 \end{column}
@@ -69,11 +69,10 @@ or \texttt{NOT CLEARED}.
 
 \begin{center}
 \footnotesize
-\textbf{Why add Crew 4?}
+\textbf{Why add Crew 3?}
 
-The planner must not validate its own changes.
-A proposed fix may create a conflict with another aircraft.
-Independent validation provides a separate safety check.
+It lets the system learn across runs: a fix that worked is tried first next time.
+It only remembers: every retrieved fix is still filtered by T5 and re-checked by T4.
 
 \end{center}
 

@@ -22,6 +22,9 @@ dev = [
 
 [project.scripts]
 atc-mas = "atc_mas.cli:main"
+kickoff = "atc_mas.main:kickoff"
+run_crew = "atc_mas.main:kickoff"
+plot = "atc_mas.main:plot"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -52,3 +55,5 @@ known-first-party = ["atc_mas"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 
+[tool.crewai]
+type = "flow"

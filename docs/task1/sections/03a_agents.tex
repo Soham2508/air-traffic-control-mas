@@ -1,13 +1,14 @@
 \section{Agent Selection and Definition}\label{sec:agents}
 
-\subsection{Architectural Addition: Airspace Restrictions Crew}
+\subsection{Architectural Addition: Case Memory Crew}
 
-The former Safety Validation \& Quality Assurance Crew repeated the aircraft-to-aircraft conflict detection already performed by the Surveillance \& Conflict Crew. The re-check therefore reuses the Conflict Detector after Tactical Resolution proposes amended flight plans. Rejected manoeuvres can return to Tactical Resolution, up to the retry limit; \texttt{UNRESOLVED} conflicts do not return because the manoeuvre catalogue and airspace graph have already been exhausted. When a restrictions file is provided, the Restrictions Analyst also re-runs T7 on amended flights.
+In this revision of the design, we removed the Safety Validation \& Quality Assurance Crew of our initial plan and replaced it with a Case Memory Crew. The removed crew repeated the aircraft-to-aircraft conflict detection already performed by the Surveillance \& Conflict Crew. The re-check of amended flight plans is therefore now done by the Conflict Detector itself, after Tactical Resolution proposes the amendments. Rejected manoeuvres can return to Tactical Resolution, up to the retry limit; \texttt{UNRESOLVED} conflicts do not return because the manoeuvre catalogue and airspace graph have already been exhausted.
 
-The five specialised crews are Data Management, Airspace Restrictions, Surveillance \& Conflict, Tactical Resolution, and Reporting. The new Airspace Restrictions Crew checks a different class of safety condition: whether a flight plan enters airspace restricted by weather cells, closed waypoints or edges, or closed flight levels during an active time window. These are restrictions on the airspace itself, whereas conflict detection checks aircraft against aircraft. The Restrictions Analyst uses T7, the ConstraintCheckerTool, to identify affected flights and provide Tactical Resolution with the blocked elements.
+The five specialised crews are Data Management, Surveillance \& Conflict, Case Memory, Tactical Resolution, and Reporting. The new Case Memory Crew adds something no other crew does: it lets the system learn across runs. It follows the case-based reasoning cycle~\cite{aamodt1994}. Before planning, it \emph{retrieves} the resolutions that solved similar conflicts in earlier runs, so that Tactical Resolution can try a manoeuvre that is known to work first. After a clean re-check, the new resolutions are \emph{retained} in the case base. Both steps use T7, the CaseMemoryTool: the Case Memory Analyst runs the retrieval, and the Flow runs the retention deterministically, which the analyst then reports.
 
-% placeholder: A1 pending team decision
-\textbf{Alternatives considered.} We considered a Flight Negotiation crew, which would choose which aircraft manoeuvres using priority or delay costs, and a Case Memory crew, which would reuse successful fixes from previous runs. Airspace Restrictions is the current candidate because it adds a distinct check, reuses the restrictions data and T7 tool already designed, and requires less implementation effort. A separate weather crew was not needed: restrictions and weather cells are static scenario inputs handled by the same airspace-constraints specialist. Trajectory prediction and conflict detection remain separate agents so their intermediate results can be tested independently.
+The crew is deliberately limited to remembering. It never plans or approves a manoeuvre: a retrieved case is only a hint, which still has to pass the filtering of T5 and the full-traffic re-check of T4 like any other candidate. This keeps it from duplicating Tactical Resolution or Surveillance \& Conflict, which was the problem with the crew it replaces.
+
+\textbf{Alternatives considered.} We also considered an Airspace Restrictions crew, which would check flight plans against weather cells and closed waypoints or flight levels, and a Flight Negotiation crew, which would choose which aircraft manoeuvres using priority or delay costs. Airspace Restrictions would mainly add one more check on the input data, and Flight Negotiation would compete with the tie-breaking rules of T5 (Section~\ref{sec:resolution}). Case Memory was selected because it adds a capability the other crews lack, learning from experience, while every safety decision stays with the deterministic tools. Trajectory prediction and conflict detection remain separate agents so their intermediate results can be tested independently.
 
 The overall crew workflow is shown in Fig.~\ref{fig:flow}.
 
@@ -40,22 +41,6 @@ This crew prepares and validates the input data before it enters the surveillanc
 \end{itemize}
 
 
-\subsubsection{Airspace Restrictions Crew}
-
-This crew checks flight plans against the optional airspace restrictions input. Router~R sends plans to it only when a restrictions file is present; when amended flights are produced, it re-runs T7 on those flights.
-
-\begin{itemize}[leftmargin=*]
-
-    \item \textbf{Agent 7: Restrictions Analyst}
-    \begin{itemize}
-        \item \textit{Who it is:} An airspace-constraints specialist that identifies restrictions active along planned flights.
-        \item \textit{Main Task:} Read the restrictions input and find flights that enter a restricted waypoint, edge, or flight level during its active time window. Re-check amended flights when the restrictions file is present, and give Tactical Resolution the blocked elements to avoid.
-        \item \textit{Tool:} \texttt{T7 -- ConstraintCheckerTool}.
-    \end{itemize}
-
-\end{itemize}
-
-
 \subsubsection{Surveillance \& Conflict Crew}
 
 This crew analyses the prepared flight plans and identifies potential losses of separation between aircraft.
@@ -79,6 +64,22 @@ This crew analyses the prepared flight plans and identifies potential losses of 
 \end{itemize}
 
 
+\subsubsection{Case Memory Crew}
+
+This crew keeps the memory of resolved conflicts. It runs twice in a run with conflicts: before Tactical Resolution to retrieve past cases, and after a clean re-check to retain the new ones.
+
+\begin{itemize}[leftmargin=*]
+
+    \item \textbf{Agent 7: Case Memory Analyst}
+    \begin{itemize}
+        \item \textit{Who it is:} An agent that remembers which manoeuvres resolved which kinds of conflict in earlier runs.
+        \item \textit{Main Task:} For each detected conflict, retrieve the most similar past cases (same encounter type, closest vertical separation) and pass them to Tactical Resolution as hints. After the re-check finds no remaining conflict, report the new resolutions that T7 retains in the case base. It never plans or approves a manoeuvre itself.
+        \item \textit{Tool:} \texttt{T7 -- CaseMemoryTool}.
+    \end{itemize}
+
+\end{itemize}
+
+
 \subsubsection{Tactical Resolution Crew}
 
 This crew develops possible actions to resolve the conflicts identified by the surveillance crew.
@@ -88,7 +89,7 @@ This crew develops possible actions to resolve the conflicts identified by the s
     \item \textbf{Agent 5: Flight Change Planner}
     \begin{itemize}
         \item \textit{Who it is:} An agent that plans changes to aircraft flights to restore safe separation.
-        \item \textit{Main Task:} Choose which aircraft needs a change and propose possible manoeuvres. These include changing flight level by $1000$ or $2000\text{ ft}$, changing speed by $10$ or $20\text{ kt}$, or delaying departure. All changes must stay within the aircraft's operational and performance limits. Evaluate the options and select a preferred proposal.
+        \item \textit{Main Task:} Choose which aircraft needs a change and propose possible manoeuvres, trying first the manoeuvres retrieved by Case Memory. These include changing flight level by $1000$ or $2000\text{ ft}$, changing speed by $10$ or $20\text{ kt}$, or delaying departure. All changes must stay within the aircraft's operational and performance limits. Evaluate the options and select a preferred proposal.
         \item \textit{Tool:} \texttt{T5 -- ManeuverCalculationTool}.
     \end{itemize}
 
@@ -121,7 +122,7 @@ This crew collects the results from the other crews and prepares the final outpu
 
 \subsection{Design Rationale and Safety Considerations}
 
-The proposed architecture separates data preparation, airspace restriction checks, surveillance, tactical planning, and reporting. Conflict re-detection after an amendment checks the wider traffic situation before a final clearance status is assigned, and T7 is re-run on amended flights when a restrictions file is provided. Rejected manoeuvres can return to Tactical Resolution up to the retry limit; affected flights must not be reported as cleared when conflicts remain unresolved.
+The proposed architecture separates data preparation, surveillance, case memory, tactical planning, and reporting. Conflict re-detection after an amendment checks the wider traffic situation before a final clearance status is assigned, and only resolutions that pass this re-check are retained in the case base. Rejected manoeuvres can return to Tactical Resolution up to the retry limit; affected flights must not be reported as cleared when conflicts remain unresolved.
 
 
 The crews use specialised tools to support agent decision-making, following the design principle described in Section~\ref{sec:principle}.
