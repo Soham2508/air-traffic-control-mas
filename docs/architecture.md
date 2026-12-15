@@ -52,5 +52,5 @@ flowchart TD
 
 ## 4. Scaffold Status & Deferred Work
 - **Implemented**: Full data loaders, strict validation, deterministic conflict detection tool, CLI, report generator, CrewAI Flow/Crew skeleton, and 100% test coverage of reference notebook test cases.
-- **Placeholder / TODO (Task 2)**: Tactical maneuver planning algorithms (`propose_resolutions`). Proposals currently return `NOT_IMPLEMENTED` and are explicitly marked as unresolved.
+- **Not implemented yet (planned for the final delivery)**: Tactical maneuver planning algorithms (`propose_resolutions`). Proposals currently return `NOT_IMPLEMENTED` and are explicitly marked as unresolved.
 

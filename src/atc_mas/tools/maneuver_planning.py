@@ -3,7 +3,7 @@
 No maneuver algorithm exists yet. Every proposal is ``NOT_IMPLEMENTED`` and
 must never be reported as a safe or validated resolution.
 
-TODO(task-2): generate candidate maneuvers (altitude change, delay, re-route),
+TODO(final delivery): generate candidate maneuvers (altitude change, delay, re-route),
 then re-run ``detect_conflicts`` on the modified scenario before marking any
 proposal ``VALIDATED``.
 """
