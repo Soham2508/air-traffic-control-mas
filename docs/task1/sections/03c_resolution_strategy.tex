@@ -83,27 +83,29 @@ The order of preference reflects how much each manoeuvre changes the original fl
 A selected manoeuvre always removes its conflict and never creates a new one. Each step therefore closes at least one conflict, so the procedure always finishes, after at most as many steps as there were conflicts.
 
 \subsubsection{Validation and Retry Rule}\label{sec:retry-rule}
+% placeholder: Agent~7 (Restrictions Analyst) and RESTRICTION_VIOLATION in this subsection assume option A1; revisit after the crew decision
 
-Agent~7 (Safety Checker) re-runs T4 on the full set of modified flight plans and T7 on every modified flight. It marks each \texttt{PROPOSED} manoeuvre as \texttt{VALIDATED} or \texttt{REJECTED}. Each rejection carries one reason:
+The amended flight plans go back through the same checks as the original ones. Agent~4 (Conflict Detector) re-runs T4 on the full set of amended flight plans. When the restrictions file is provided, Agent~7 (Restrictions Analyst) also re-runs T7 on every amended flight. Conflict detection therefore exists only once in the system, and the same code decides whether a conflict exists before and after resolution. Aircraft limits are not checked again: T5 only builds candidates within the limits of Table~\ref{tab:manoeuvres}, and it writes the amended flight plans itself from the selected candidate, so no LLM agent retypes a value.
+
+After the re-check, each \texttt{PROPOSED} manoeuvre is marked \texttt{VALIDATED} or \texttt{REJECTED}. Each rejection carries one reason:
 \begin{itemize}
-    \item \texttt{SECONDARY\_CONFLICT}: the modified flight is in conflict with another aircraft;
-    \item \texttt{TARGET\_NOT\_RESOLVED}: the original conflict still exists;
-    \item \texttt{LIMIT\_VIOLATION}: an aircraft limit is exceeded;
-    \item \texttt{RESTRICTION\_VIOLATION}: a restricted area or flight level is used (only when the optional restrictions file is provided).
+    \item \texttt{SECONDARY\_CONFLICT}: the modified flight is in conflict with another aircraft (T4);
+    \item \texttt{TARGET\_NOT\_RESOLVED}: the original conflict still exists (T4);
+    \item \texttt{RESTRICTION\_VIOLATION}: the modified flight uses a closed waypoint, segment or flight level during its active window (T7, only when the restrictions file is provided).
 \end{itemize}
-Since T5 has already filtered the candidates, rejections should be rare. They catch the cases that T5 cannot see: restricted airspace, and mistakes made by an LLM agent when it copies a manoeuvre into the flight plan. For this reason, the independent check of the Safety Validation \& QA crew is not redundant.
+Since T5 tests every candidate against all the traffic, and Agents~5 and~6 avoid the elements that Agent~7 has blocked, rejections should be rare. The re-check confirms the plan as a whole once all manoeuvres are combined, and it catches an agent that selects a manoeuvre outside the ranked list.
 
-Router~C then applies the following rule, with at most $N = 2$ planning attempts:
+Router~C then applies the following rule to the result of the re-check, with at most $N = 2$ planning attempts. One attempt is one run of the Tactical Resolution crew.
 \begin{itemize}
     \item \emph{All manoeuvres validated:} the flow continues to Reporting.
-    \item \emph{Some manoeuvres rejected, first attempt:} the flow returns to Tactical Resolution with the rejected manoeuvres and their reasons. Validated manoeuvres are kept. Rejected ones are undone and cannot be proposed again for the same conflict.
+    \item \emph{Some manoeuvres rejected, first attempt:} the flow returns to Tactical Resolution with the rejected manoeuvres and their reasons. Validated manoeuvres are kept. Rejected ones are undone and cannot be proposed again for the same conflict. The new plans are then re-checked in the same way.
     \item \emph{Some manoeuvres rejected, second attempt:} the flow continues to Reporting, and the affected flights are marked \texttt{NOT CLEARED}.
 \end{itemize}
-\texttt{UNRESOLVED} conflicts are not sent back, because the catalogue and the airspace graph have already been fully explored and a retry would give the same answer. We chose $N = 2$, that is, one retry, because each attempt runs two crews and therefore adds LLM calls. With the rejection reasons and the excluded candidates, a single retry fixes the usual cause of a rejection, which is one unsuitable candidate. More attempts would rarely change the result. Since the loop runs at most $N$ times, the flow always terminates.
+A re-check that reports invalid input never counts as resolved, so it leads to a retry or, after $N$ attempts, to \texttt{NOT CLEARED}. \texttt{UNRESOLVED} conflicts are not sent back, because the catalogue and the airspace graph have already been fully explored and a retry would give the same answer. We chose $N = 2$, that is, one retry, because each attempt runs Tactical Resolution and the re-check, and therefore adds LLM calls. With the rejection reasons and the excluded candidates, a single retry fixes the usual cause of a rejection, which is one unsuitable candidate. More attempts would rarely change the result. Since the loop runs at most $N$ times, the flow always terminates.
 
 \subsubsection{Clearance Statuses}\label{sec:clearance-statuses}
 
-The design uses two levels of status. \emph{Manoeuvre statuses} are set by Agents~5 and~7. A manoeuvre can be \texttt{PROPOSED}, \texttt{VALIDATED}, \texttt{REJECTED} or \texttt{UNRESOLVED}, matching the status values already defined in the code skeleton. \emph{Flight clearance statuses} are set only by Agent~8 (ATC Reporter), which applies the rules of Table~\ref{tab:clearance} from top to bottom. The first rule that matches decides the status.
+The design uses two levels of status. \emph{Manoeuvre statuses} are set by Agent~5 (\texttt{PROPOSED}, \texttt{UNRESOLVED}) and by the re-check of Agents~4 and~7 (\texttt{VALIDATED}, \texttt{REJECTED}). A manoeuvre can be \texttt{PROPOSED}, \texttt{VALIDATED}, \texttt{REJECTED} or \texttt{UNRESOLVED}, matching the status values already defined in the code skeleton. \emph{Flight clearance statuses} are set only by Agent~8 (ATC Reporter), which applies the rules of Table~\ref{tab:clearance} from top to bottom. The first rule that matches decides the status.
 
 \begin{table}[H]
 \centering
@@ -145,6 +147,6 @@ Delay $+300$\,s             & Kept    & AC1 reaches B after 225\,s, before AC2 d
 \end{tabularx}
 \end{table}
 
-The first candidate is a climb from FL300 to FL320. Both aircraft have the same options and the same departure time, so the aircraft with the larger identifier, AC2, is changed. Agent~7 marks the manoeuvre as \texttt{VALIDATED}, provided that the service ceiling of AC2 is at least 32\,000\,ft. Agent~8 then reports AC1 as \texttt{CLEARED} and AC2 as \texttt{CLEARED WITH AMENDMENT}.
+The first candidate is a climb from FL300 to FL320. Both aircraft have the same options and the same departure time, so the aircraft with the larger identifier, AC2, is changed. T5 keeps this candidate only if the service ceiling of AC2 is at least 32\,000\,ft. The re-check by Agent~4 finds no conflict, so the manoeuvre is marked \texttt{VALIDATED}. Agent~8 then reports AC1 as \texttt{CLEARED} and AC2 as \texttt{CLEARED WITH AMENDMENT}.
 
 The example also shows an effect of including the limit in the conflict definition (at most 1000\,ft). Changing one flight level from a shared level leaves exactly 1000\,ft between the aircraft, which still counts as a conflict, so T5 removes this candidate.
