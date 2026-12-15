@@ -12,12 +12,13 @@ Every routing decision uses deterministic tool output stored in the flow state, 
 LLM text. With ``run_crews=False`` (the default) the flow runs the deterministic tools only,
 so it needs no LLM key; with ``run_crews=True`` each step also kicks off its crew.
 
-Run: ``uv run kickoff`` · Plot: ``crewai flow plot`` (writes ``docs/task2/flow_plot/atc_flow.html``).
+Run: ``uv run kickoff`` (``ATC_MAS_RUN_CREWS=1`` also runs the LLM crews) · Plot: ``crewai flow plot`` (writes ``docs/task2/flow_plot/atc_flow.html``).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any, Literal
@@ -32,7 +33,7 @@ from atc_mas.crews.reporting import build_reporting_crew
 from atc_mas.crews.surveillance_conflict import build_surveillance_conflict_crew
 from atc_mas.crews.tactical_resolution import build_tactical_resolution_crew
 from atc_mas.flows.routing import route_detection, route_inputs, route_recheck
-from atc_mas.io.loaders import load_cases, load_flight_plans
+from atc_mas.io.loaders import InputValidationError, load_flight_plans
 from atc_mas.models import (
     ATCAnalysis,
     Case,
@@ -42,7 +43,7 @@ from atc_mas.models import (
     ResolutionStatus,
 )
 from atc_mas.pipeline import run_analysis, write_outputs
-from atc_mas.tools.case_memory import retain_case, retrieve_cases
+from atc_mas.tools.case_memory import read_case_base, retain_case, retrieve_cases
 from atc_mas.tools.maneuver_planning import propose_resolutions
 
 SAMPLE_INPUTS = {
@@ -69,6 +70,8 @@ class ATCState(BaseModel):
     recheck: ConflictDetectionResult | None = None
     retrieved_cases: dict[str, list[Case]] = Field(default_factory=dict)
     retained_cases: list[Case] = Field(default_factory=list)
+    retry_feedback: dict[str, Any] = Field(default_factory=dict)  # why the previous attempt failed
+    case_memory_issues: list[str] = Field(default_factory=list)  # broken case base: ignored, run continues
     attempts: int = 0
     crew_outputs: dict[str, str] = Field(default_factory=dict)
 
@@ -97,6 +100,19 @@ def apply_recheck(resolutions: list[ResolutionProposal], recheck: ConflictDetect
     ]
 
 
+def retry_feedback(recheck: ConflictDetectionResult, resolutions: list[ResolutionProposal]) -> dict[str, Any]:
+    """What the re-check found wrong with the previous attempt, for the next one."""
+    return {
+        "remaining_conflicts": [c.model_dump(mode="json") for c in recheck.conflicts],
+        "validation_issues": [i.model_dump(mode="json") for i in recheck.validation_issues],
+        "rejected_resolutions": [
+            r.model_dump(mode="json", include={"conflict", "summary", "manoeuvre", "value", "validation_notes"})
+            for r in resolutions
+            if r.status is ResolutionStatus.REJECTED
+        ],
+    }
+
+
 def retain_validated(path: str | Path, resolutions: list[ResolutionProposal]) -> list[Case]:
     """Store every VALIDATED resolution with a known manoeuvre; return the new cases."""
     new_cases = []
@@ -122,6 +138,10 @@ class ATCFlow(Flow[ATCState]):
             "flight_plans_path": s.flight_plans_path,
             "case_base_path": s.case_base_path,
             "retained_cases": json.dumps([c.model_dump(mode="json") for c in s.retained_cases]),
+            "retrieved_cases": json.dumps(
+                {k: [c.model_dump(mode="json") for c in v] for k, v in s.retrieved_cases.items()}
+            ),
+            "retry_feedback": json.dumps(s.retry_feedback),
             "analysis_json": s.analysis.model_dump_json() if s.analysis else "{}",
         }
 
@@ -155,7 +175,9 @@ class ATCFlow(Flow[ATCState]):
     @listen("resolution_needed")
     def case_retrieval(self) -> None:
         """Crew 3 (retrieve): past resolutions of similar conflicts, as hints for planning."""
-        cases = load_cases(self.state.case_base_path)
+        cases, issue = read_case_base(self.state.case_base_path)
+        if issue:
+            self.state.case_memory_issues.append(issue)
         self.state.retrieved_cases = {
             f"{c.aircraft_1}-{c.aircraft_2}@{c.time_s}": retrieve_cases(c, cases)
             for c in self.state.analysis.detection.conflicts
@@ -167,6 +189,8 @@ class ATCFlow(Flow[ATCState]):
         """Crew 4: one planning attempt with T5 (and T6 for reroutes); writes the amended plans."""
         s = self.state
         s.attempts += 1
+        if s.recheck is not None:  # a retry: pass on why the previous attempt failed
+            s.retry_feedback = retry_feedback(s.recheck, s.analysis.resolutions)
         s.analysis.resolutions = propose_resolutions(s.analysis.detection.conflicts)
         plans = merge_amended_plans(load_flight_plans(s.flight_plans_path), s.analysis.resolutions)
         path = Path(s.amended_flight_plans_path)
@@ -192,7 +216,10 @@ class ATCFlow(Flow[ATCState]):
     @listen("all_resolved")
     def case_retention(self) -> None:
         """Crew 3 (retain): T7 stores the validated resolutions; the analyst reports them."""
-        self.state.retained_cases = retain_validated(self.state.case_base_path, self.state.analysis.resolutions)
+        try:
+            self.state.retained_cases = retain_validated(self.state.case_base_path, self.state.analysis.resolutions)
+        except InputValidationError as exc:  # never overwrite a broken case base; still report
+            self.state.case_memory_issues.append(f"Case base {self.state.case_base_path} not updated: {exc}")
         self._run_crew("case_retention", build_case_retention_crew)
 
     @listen(or_("invalid_input", "no_resolution_needed", "not_cleared", case_retention))
@@ -205,10 +232,19 @@ class ATCFlow(Flow[ATCState]):
 
 
 def kickoff() -> None:
-    """Run the flow on the sample conflict scenario (deterministic, no LLM key needed)."""
+    """Run the flow on the sample conflict scenario.
+
+    Deterministic tools only by default (no LLM key needed); ``ATC_MAS_RUN_CREWS=1`` also
+    kicks off each crew and prints its answer.
+    """
     flow = ATCFlow()
-    flow.kickoff(inputs=SAMPLE_INPUTS)
-    print(f"Analysis status: {flow.state.analysis.analysis_status.value}")
+    run_crews = os.getenv("ATC_MAS_RUN_CREWS", "").strip().lower() in {"1", "true", "yes"}
+    flow.kickoff(inputs={**SAMPLE_INPUTS, "run_crews": run_crews})
+    print(f"Analysis status: {flow.state.analysis.analysis_status.value} (attempts: {flow.state.attempts})")
+    for issue in flow.state.case_memory_issues:
+        print(f"Warning: {issue}")
+    for name, output in flow.state.crew_outputs.items():
+        print(f"\n=== {name} ===\n{output}")
     print(f"Report: {flow.state.output_report_path}")
 
 

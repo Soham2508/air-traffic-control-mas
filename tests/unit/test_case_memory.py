@@ -5,7 +5,13 @@ import pytest
 
 from atc_mas.io.loaders import InputValidationError, load_cases
 from atc_mas.models import Case, Conflict, Encounter, ManoeuvreKind
-from atc_mas.tools.case_memory import classify_encounter, retain_case, retrieve_cases
+from atc_mas.tools.case_memory import (
+    classify_encounter,
+    read_case_base,
+    retain_case,
+    retrieve_cases,
+)
+from atc_mas.tools.crewai_tools import CaseMemoryTool
 
 SAMPLE_CASES = Path(__file__).resolve().parents[2] / "data" / "input" / "sample_cases.json"
 
@@ -93,3 +99,27 @@ def test_retain_creates_file_and_skips_duplicates(tmp_path):
     second = retain_case(path, HEAD_ON, ManoeuvreKind.DEPARTURE_DELAY, 120.0)
     assert second is not None and second.case_id == "C002"
     assert load_cases(path) == [first, second]
+    assert [p.name for p in path.parent.iterdir()] == ["cases.json"]  # no temp file left
+
+
+def test_read_case_base_ignores_a_broken_file(tmp_path):
+    path = tmp_path / "cases.json"
+    path.write_text('[{"case_id": "C1"}]', encoding="utf-8")
+    cases, issue = read_case_base(path)
+    assert cases == [] and "ignored" in issue
+    assert read_case_base(tmp_path / "missing.json") == ([], None)
+
+
+def test_case_memory_tool_reports_a_broken_case_base(tmp_path):
+    data = Path(__file__).resolve().parents[2] / "data" / "input"
+    bad = tmp_path / "cases.json"
+    bad.write_text("not json", encoding="utf-8")
+    out = json.loads(
+        CaseMemoryTool()._run(
+            str(data / "sample_airspace.graphml"),
+            str(data / "sample_aircraft.json"),
+            str(data / "sample_conflict_flight_plans.json"),
+            str(bad),
+        )
+    )
+    assert out["case_base_issue"] and len(out["conflicts"]) == 1

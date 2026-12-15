@@ -1,8 +1,16 @@
+import json
+import re
 from pathlib import Path
 
 import pytest
 
-from atc_mas.main import ATCFlow, apply_recheck, merge_amended_plans, retain_validated
+from atc_mas.main import (
+    ATCFlow,
+    apply_recheck,
+    merge_amended_plans,
+    retain_validated,
+    retry_feedback,
+)
 from atc_mas.models import (
     AnalysisStatus,
     Conflict,
@@ -110,3 +118,38 @@ def test_retain_validated_stores_only_validated_manoeuvres(tmp_path):
     stored = retain_validated(path, resolutions)
     assert [(c.manoeuvre, c.value) for c in stored] == [(ManoeuvreKind.FLIGHT_LEVEL_CHANGE, 2000.0)]
     assert retain_validated(path, resolutions) == []  # already known
+
+
+def test_flow_retry_carries_recheck_feedback_and_retrieved_cases(tmp_path):
+    state = run_flow(tmp_path, "sample_conflict_flight_plans.json")
+    assert len(state.retry_feedback["remaining_conflicts"]) == 1  # attempt 2 knows why attempt 1 failed
+    flow = ATCFlow()
+    flow.state.retrieved_cases, flow.state.retry_feedback = state.retrieved_cases, state.retry_feedback
+    flow.state.analysis = state.analysis
+    inputs = flow._crew_inputs()
+    assert set(json.loads(inputs["retrieved_cases"])) == {"AC1-AC2@112.5"}
+    assert json.loads(inputs["retry_feedback"]) == state.retry_feedback
+
+
+def test_every_task_placeholder_has_a_crew_input():
+    tasks = Path(__file__).resolve().parents[2] / "src" / "atc_mas" / "crews"
+    placeholders = {m for f in tasks.glob("*/tasks.py") for m in re.findall(r"\{([a-z_]+)\}", f.read_text())}
+    flow = ATCFlow()
+    assert placeholders <= set(flow._crew_inputs()) | {"flight_plans_path"}
+
+
+def test_flow_survives_broken_case_base(tmp_path):
+    (tmp_path / "cases.json").write_text("not json", encoding="utf-8")
+    state = run_flow(tmp_path, "sample_conflict_flight_plans.json")
+    assert state.case_memory_issues and "ignored" in state.case_memory_issues[0]
+    assert (tmp_path / "report.md").is_file()  # the optional case base never blocks the report
+    assert (tmp_path / "cases.json").read_text(encoding="utf-8") == "not json"
+
+
+def test_retry_feedback_lists_remaining_conflicts_and_rejections():
+    feedback = retry_feedback(
+        ConflictDetectionResult(conflicts=[CONFLICT]),
+        [proposal(ResolutionStatus.REJECTED), proposal(ResolutionStatus.UNRESOLVED)],
+    )
+    assert len(feedback["remaining_conflicts"]) == 1
+    assert [r["value"] for r in feedback["rejected_resolutions"]] == [2000.0]

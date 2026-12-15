@@ -7,9 +7,8 @@ import json
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field
 
-from atc_mas.io.loaders import load_cases
 from atc_mas.pipeline import run_analysis
-from atc_mas.tools.case_memory import classify_encounter, retrieve_cases
+from atc_mas.tools.case_memory import classify_encounter, read_case_base, retrieve_cases
 
 
 class ScenarioPathsInput(BaseModel):
@@ -41,7 +40,7 @@ class CaseMemoryTool(BaseTool):
 
     def _run(self, airspace_path: str, aircraft_path: str, flight_plans_path: str, case_base_path: str) -> str:
         detection = run_analysis(airspace_path, aircraft_path, flight_plans_path).detection
-        cases = load_cases(case_base_path)
+        cases, issue = read_case_base(case_base_path)
         result = [
             {
                 "aircraft_1": conflict.aircraft_1,
@@ -52,4 +51,4 @@ class CaseMemoryTool(BaseTool):
             }
             for conflict in detection.conflicts
         ]
-        return json.dumps(result, indent=2)
+        return json.dumps({"case_base_issue": issue, "conflicts": result}, indent=2)

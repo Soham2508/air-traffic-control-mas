@@ -73,7 +73,9 @@ atc-mas/
     │   ├── test_loaders.py            # Validation & loader test suite
     │   ├── test_conflict_detection.py # Detection tests
     │   ├── test_routing.py            # Router A, B, C decisions
-    │   └── test_case_memory.py        # Case retrieval and retention
+    │   ├── test_case_memory.py        # Case retrieval and retention
+    │   ├── test_flow.py               # Flow paths: retry loop, no conflict, invalid input
+    │   └── test_crew_llm.py           # LLM setup for OpenAI-compatible endpoints
     └── integration/
         └── test_sample_scenarios.py   # Integration tests for sample scenarios
 ```
@@ -139,12 +141,15 @@ Outputs will be saved in `data/output/`:
 ## 4b. Running the CrewAI Flow
 
 ```bash
-uv run kickoff        # run the flow on the sample conflict scenario (no LLM key needed)
-crewai flow plot      # write the flow diagram to docs/task2/flow_plot/atc_flow.html
+uv run kickoff                      # sample conflict scenario, deterministic tools only (no LLM key)
+ATC_MAS_RUN_CREWS=1 uv run kickoff  # also kick off each crew's LLM agents and print their answers
+crewai flow plot                    # write the flow diagram to docs/task2/flow_plot/atc_flow.html
 ```
 
-By default the flow runs the deterministic tools only. Set `run_crews=True` in the flow
-inputs to also kick off each crew's LLM agents (needs an LLM configured in `.env`).
+The LLM run needs a model in `.env` (see `.env.example`). For an OpenAI-compatible endpoint set
+`OPENAI_BASE_URL`, `OPENAI_API_KEY` and `ATC_MAS_LLM_MODEL=openai/<model name>`.
+A missing or broken case base (`data/output/cases.json`) never stops the run: it is ignored
+with a warning.
 
 ---
 
@@ -156,7 +161,7 @@ Run the full pytest suite via `uv`:
 uv run pytest -v
 ```
 
-All 39 unit and integration tests pass cleanly, verifying:
+All 48 unit and integration tests pass cleanly, verifying:
 - GraphML & JSON loading, field validation, and error reporting.
 - Sample scenarios producing exactly 1, 0, and 2 conflicts as expected.
 - Rejection of unknown waypoints, missing edges, duplicate aircraft IDs, and short routes.

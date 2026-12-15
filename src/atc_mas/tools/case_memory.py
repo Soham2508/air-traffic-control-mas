@@ -12,12 +12,24 @@ the same ranking.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
-from atc_mas.io.loaders import PathLike, load_cases
+from atc_mas.io.loaders import InputValidationError, PathLike, load_cases
 from atc_mas.models import Case, Conflict, Encounter, ManoeuvreKind
 
 _KIND_ORDER = list(ManoeuvreKind)
+
+
+def read_case_base(path: PathLike | None) -> tuple[list[Case], str | None]:
+    """Load the case base; a broken file gives an empty base plus the reason.
+
+    The case base is optional, so a bad file must not stop the run.
+    """
+    try:
+        return load_cases(path), None
+    except InputValidationError as exc:
+        return [], f"Case base {path} ignored: {exc}"
 
 
 def classify_encounter(conflict: Conflict) -> Encounter:
@@ -75,5 +87,7 @@ def retain_case(path: PathLike, conflict: Conflict, manoeuvre: ManoeuvreKind, va
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     records = [case.model_dump(mode="json") for case in [*cases, new_case]]
-    path.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)  # atomic: a crash mid-write never leaves a truncated case base
     return new_case

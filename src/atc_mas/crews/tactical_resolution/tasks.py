@@ -7,7 +7,12 @@ from crewai import Agent, Task
 
 def create_propose_maneuvers_task(agent: Agent) -> Task:
     return Task(
-        description="Review conflicts for scenario and record placeholder resolution proposals (NOT_IMPLEMENTED).",
+        description=(
+            "Review the detected conflicts and record placeholder resolution proposals "
+            "(NOT_IMPLEMENTED). Try the past cases retrieved by Case Memory first, keyed by "
+            "conflict: {retrieved_cases}. If this is a retry, the previous attempt failed the "
+            "re-check for these reasons; do not repeat it: {retry_feedback}."
+        ),
         expected_output="List of unresolved conflict notices marked NOT_IMPLEMENTED.",
         agent=agent,
     )
