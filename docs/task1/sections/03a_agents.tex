@@ -1,16 +1,13 @@
 \section{Agent Selection and Definition}\label{sec:agents}
 
-\subsection{Architectural Addition: Safety Validation \& Quality Assurance Crew}
+\subsection{Architectural Addition: Airspace Restrictions Crew}
 
-The proposed ATC-MAS architecture is organised into five specialised crews: Data Management, Surveillance \& Conflict, Tactical Resolution, Safety Validation \& Quality Assurance, and Reporting. The four core operational crews are complemented by one additional crew, placed fourth in the flow: the Safety Validation \& Quality Assurance Crew, which provides an independent review of proposed flight-plan changes.
+The former Safety Validation \& Quality Assurance Crew repeated the aircraft-to-aircraft conflict detection already performed by the Surveillance \& Conflict Crew. The re-check therefore reuses the Conflict Detector after Tactical Resolution proposes amended flight plans. Rejected manoeuvres can return to Tactical Resolution, up to the retry limit; \texttt{UNRESOLVED} conflicts do not return because the manoeuvre catalogue and airspace graph have already been exhausted. When a restrictions file is provided, the Restrictions Analyst also re-runs T7 on amended flights.
 
-This additional crew addresses an important safety consideration in air traffic management: resolving one conflict does not necessarily guarantee that the resulting flight plans are safe. For example, changing Aircraft A's route to avoid Aircraft B could introduce a new conflict with Aircraft C. Therefore, proposed changes must be checked against the other aircraft in the scenario before a final clearance decision is made.
+The five specialised crews are Data Management, Airspace Restrictions, Surveillance \& Conflict, Tactical Resolution, and Reporting. The new Airspace Restrictions Crew checks a different class of safety condition: whether a flight plan enters airspace restricted by weather cells, closed waypoints or edges, or closed flight levels during an active time window. These are restrictions on the airspace itself, whereas conflict detection checks aircraft against aircraft. The Restrictions Analyst uses T7, the ConstraintCheckerTool, to identify affected flights and provide Tactical Resolution with the blocked elements.
 
-The separation of planning and validation also avoids having the same crew both propose and certify its own changes. An independent validation crew can assess the revised plans, identify secondary conflicts, and reject proposals that do not satisfy the defined safety constraints. This separation also makes the validation process independently assessable.
-
-Weather information, where available, is treated as an optional input to the constraint-checking process rather than as a separate crew.
-
-\textbf{Alternatives considered.} We evaluated three other options before settling on this design. (i)~A separate \emph{weather crew} was rejected: in a batch simulation, weather is static input data, so a single constraint-checking tool (T7) handles it without extra coordination or LLM calls. (ii)~\emph{Merging trajectory prediction and conflict detection} into one agent was rejected: keeping two agents with one tool each makes their intermediate results testable on their own. (iii)~\emph{Letting the Tactical Resolution crew validate its own manoeuvres} was rejected for the separation-of-duties reason given above.
+% placeholder: A1 pending team decision
+\textbf{Alternatives considered.} We considered a Flight Negotiation crew, which would choose which aircraft manoeuvres using priority or delay costs, and a Case Memory crew, which would reuse successful fixes from previous runs. Airspace Restrictions is the current candidate because it adds a distinct check, reuses the restrictions data and T7 tool already designed, and requires less implementation effort. A separate weather crew was not needed: restrictions and weather cells are static scenario inputs handled by the same airspace-constraints specialist. Trajectory prediction and conflict detection remain separate agents so their intermediate results can be tested independently.
 
 The overall crew workflow is shown in Fig.~\ref{fig:flow}.
 
@@ -43,6 +40,22 @@ This crew prepares and validates the input data before it enters the surveillanc
 \end{itemize}
 
 
+\subsubsection{Airspace Restrictions Crew}
+
+This crew checks flight plans against the optional airspace restrictions input. Router~R sends plans to it only when a restrictions file is present; when amended flights are produced, it re-runs T7 on those flights.
+
+\begin{itemize}[leftmargin=*]
+
+    \item \textbf{Agent 7: Restrictions Analyst}
+    \begin{itemize}
+        \item \textit{Who it is:} An airspace-constraints specialist that identifies restrictions active along planned flights.
+        \item \textit{Main Task:} Read the restrictions input and find flights that enter a restricted waypoint, edge, or flight level during its active time window. Re-check amended flights when the restrictions file is present, and give Tactical Resolution the blocked elements to avoid.
+        \item \textit{Tool:} \texttt{T7 -- ConstraintCheckerTool}.
+    \end{itemize}
+
+\end{itemize}
+
+
 \subsubsection{Surveillance \& Conflict Crew}
 
 This crew analyses the prepared flight plans and identifies potential losses of separation between aircraft.
@@ -59,7 +72,7 @@ This crew analyses the prepared flight plans and identifies potential losses of 
     \item \textbf{Agent 4: Conflict Detector}
     \begin{itemize}
         \item \textit{Who it is:} An agent that identifies and analyses situations where aircraft may get too close to each other.
-        \item \textit{Main Task:} Compare aircraft trajectories and detect a conflict when both conditions are met at the same time: horizontal distance is at most $5\text{ NM}$ \emph{and} vertical distance is at most $1000\text{ ft}$. For each conflict, calculate the closest point of approach (CPA), estimate the time until separation is lost, identify the encounter type (head-on, crossing or same-track), assess its severity and rank it by priority.
+        \item \textit{Main Task:} Compare aircraft trajectories and detect a conflict when both conditions are met at the same time: horizontal distance is at most $5\text{ NM}$ \emph{and} vertical distance is at most $1000\text{ ft}$. For each conflict, calculate the closest point of approach (CPA), estimate the time until separation is lost, identify the encounter type (head-on, crossing or same-track), assess its severity and rank it by priority. Run the same check again on amended plans to detect remaining or newly introduced conflicts.
         \item \textit{Tool:} \texttt{T4 -- ConflictDetectionTool}.
     \end{itemize}
 
@@ -89,22 +102,6 @@ This crew develops possible actions to resolve the conflicts identified by the s
 \end{itemize}
 
 
-\subsubsection{Safety Validation \& Quality Assurance Crew}
-
-This additional crew independently checks the flight-plan changes proposed by the tactical resolution crew. It does not approve its own planning decisions.
-
-\begin{itemize}[leftmargin=*]
-
-    \item \textbf{Agent 7: Safety Checker}
-    \begin{itemize}
-        \item \textit{Who it is:} An independent agent that checks whether proposed flight-plan changes are safe.
-        \item \textit{Main Task:} Check the modified flight plans against all other aircraft. Make sure the original conflict is resolved and no new conflicts are introduced. Check separation requirements and aircraft constraints. Mark each manoeuvre as \texttt{VALIDATED} or \texttt{REJECTED}, with a reason. Send rejected proposals back to the tactical resolution crew, with at most $N = 2$ planning attempts (one retry).
-        \item \textit{Tools:} \texttt{T4 -- ConflictDetectionTool} and \texttt{T7 -- ConstraintCheckerTool}.
-    \end{itemize}
-
-\end{itemize}
-
-
 \subsubsection{Reporting Crew}
 
 This crew collects the results from the other crews and prepares the final output.
@@ -114,7 +111,7 @@ This crew collects the results from the other crews and prepares the final outpu
     \item \textbf{Agent 8: ATC Reporter}
     \begin{itemize}
         \item \textit{Who it is:} An agent that prepares the final air traffic control report.
-        \item \textit{Main Task:} Collect the airspace information, detected conflicts, proposed manoeuvres and validation results. Explain the decisions in a structured Markdown ATC report. Give each flight one final status: \texttt{CLEARED}, \texttt{CLEARED WITH AMENDMENT}, or \texttt{NOT CLEARED}.
+        \item \textit{Main Task:} Collect the airspace information, detected conflicts, proposed manoeuvres and re-check results. Explain the decisions in a structured Markdown ATC report. Give each flight one final status: \texttt{CLEARED}, \texttt{CLEARED WITH AMENDMENT}, or \texttt{NOT CLEARED}.
         \item \textit{Tool:} \texttt{T8 -- MarkdownReportRendererTool}.
     \end{itemize}
 
@@ -124,9 +121,7 @@ This crew collects the results from the other crews and prepares the final outpu
 
 \subsection{Design Rationale and Safety Considerations}
 
-The proposed architecture separates data preparation, surveillance, tactical planning, independent validation, and reporting. This division gives each agent a focused responsibility while allowing the crews to coordinate through a defined workflow.
-
-The additional Safety Validation \& Quality Assurance Crew is important because a proposed manoeuvre can resolve one conflict while creating another. Independent validation therefore checks the wider traffic situation before a final clearance status is assigned. If a proposal is rejected, the workflow can return it to the tactical resolution crew for another attempt. If the retry limit is reached without an accepted proposal, the affected flight must not be reported as cleared.
+The proposed architecture separates data preparation, airspace restriction checks, surveillance, tactical planning, and reporting. Conflict re-detection after an amendment checks the wider traffic situation before a final clearance status is assigned, and T7 is re-run on amended flights when a restrictions file is provided. Rejected manoeuvres can return to Tactical Resolution up to the retry limit; affected flights must not be reported as cleared when conflicts remain unresolved.
 
 
 The crews use specialised tools to support agent decision-making, following the design principle described in Section~\ref{sec:principle}.

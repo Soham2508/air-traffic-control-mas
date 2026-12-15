@@ -9,7 +9,18 @@ from __future__ import annotations
 from crewai import Agent, Task
 
 
-def create_assess_conflicts_task(agent: Agent) -> Task:
+def create_track_aircraft_task(agent: Agent) -> Task:
+    return Task(
+        description=(
+            "Review the flight plans in '{flight_plans_path}' and summarize the predicted "
+            "aircraft paths over time."
+        ),
+        expected_output="A concise summary of aircraft routes and predicted positions.",
+        agent=agent,
+    )
+
+
+def create_detect_conflicts_task(agent: Agent) -> Task:
     # NOTE: the Flow routes on the deterministic ConflictDetectionResult, never on this text.
     return Task(
         description=(

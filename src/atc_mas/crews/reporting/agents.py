@@ -9,9 +9,9 @@ from crewai import Agent
 from atc_mas.crews.common import agent_llm_kwargs
 
 
-def create_report_writer_agent(llm: Any | None = None) -> Agent:
+def create_atc_reporter_agent(llm: Any | None = None) -> Agent:
     return Agent(
-        role="ATC Report Writer",
+        role="ATC Reporter",
         goal=(
             "Write a clear executive summary of the structured ATC analysis JSON without changing "
             "any number or status."

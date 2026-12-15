@@ -9,22 +9,22 @@ from crewai import Agent
 from atc_mas.crews.common import agent_llm_kwargs
 
 
-def create_maneuver_planner_agent(llm: Any | None = None) -> Agent:
+def create_flight_change_planner_agent(llm: Any | None = None) -> Agent:
     return Agent(
-        role="Tactical Maneuver Planner",
-        goal="Propose tactical resolution maneuvers (placeholder in this scaffold).",
-        backstory="Plans potential resolution maneuvers. Tactical resolution is not implemented in this scaffold.",
+        role="Flight Change Planner",
+        goal="Propose flight-level, speed, or departure-time changes for detected conflicts.",
+        backstory="You plan safe flight changes that address detected conflicts and respect aircraft limits.",
         allow_delegation=False,
         verbose=False,
         **agent_llm_kwargs(llm),
     )
 
 
-def create_resolution_validator_agent(llm: Any | None = None) -> Agent:
+def create_route_planner_agent(llm: Any | None = None) -> Agent:
     return Agent(
-        role="Resolution Safety Validator",
-        goal="Verify safety of proposed maneuvers. Rejects any unvalidated proposals.",
-        backstory="Validates resolution maneuvers against separation criteria.",
+        role="Route Planner",
+        goal="Propose an alternative route when speed or flight-level changes are insufficient.",
+        backstory="You find usable alternate waypoint sequences through the airspace network.",
         allow_delegation=False,
         verbose=False,
         **agent_llm_kwargs(llm),
