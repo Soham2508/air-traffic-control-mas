@@ -9,7 +9,7 @@ Initial repository scaffold for the URV Multi-Agent Systems practical work on Ai
 The ATC-MAS system processes batch flight scenarios across a directed airspace graph. Its purpose is to:
 1. Load and validate airspace structures (GraphML), aircraft performance, and flight plans (JSON).
 2. Compute 4D aircraft trajectories and detect separation minimum violations (5.0 NM horizontal, 1,000 ft vertical) using deterministic trajectory calculations.
-3. Coordinate multi-agent flows (CrewAI) with conditional routing: scenarios with conflicts route to Tactical Resolution, while conflict-free scenarios route directly to Reporting.
+3. Coordinate five crews with a CrewAI Flow (`src/atc_mas/main.py`) and three routers: invalid input and conflict-free scenarios go straight to Reporting; conflicts go through Case Memory to Tactical Resolution, and the amended plans are re-checked, with at most 2 planning attempts.
 4. Output structured analysis artifacts (`.json`) and human-readable Markdown ATC reports (`.md`).
 
 ---
@@ -28,10 +28,12 @@ atc-mas/
 │   │   ├── sample_aircraft.json
 │   │   ├── sample_conflict_flight_plans.json
 │   │   ├── sample_no_conflict_flight_plans.json
-│   │   └── sample_conflict_2_flight_plans.json
+│   │   ├── sample_conflict_2_flight_plans.json
+│   │   └── sample_cases.json             # Sample case base for Case Memory
 │   └── output/                        # Generated output JSON and reports
 ├── docs/
-│   └── architecture.md                # System design and component roles
+│   ├── architecture.md                # System design and component roles
+│   └── task2/flow_plot/atc_flow.html  # Flow plot from `crewai flow plot`
 ├── notebooks/
 │   └── reference/
 │       └── ConflictDetection.ipynb    # Preserved original reference notebook
@@ -40,6 +42,7 @@ atc-mas/
 │       ├── __init__.py
 │       ├── __main__.py
 │       ├── cli.py                     # CLI entry point
+│       ├── main.py                    # CrewAI Flow (routers A, B, C), kickoff() and plot()
 │       ├── config.py                  # Single source of truth for thresholds
 │       ├── models.py                  # Shared Pydantic domain models
 │       ├── pipeline.py                # Deterministic execution pipeline
@@ -50,25 +53,29 @@ atc-mas/
 │       ├── tools/
 │       │   ├── __init__.py
 │       │   ├── conflict_detection.py  # Pure trajectory conflict detection
+│       │   ├── case_memory.py         # Case retrieval and retention (T7)
 │       │   ├── maneuver_planning.py   # Placeholder tactical maneuver planner
 │       │   └── crewai_tools.py        # CrewAI BaseTool adapter
 │       ├── crews/
 │       │   ├── common.py
 │       │   ├── data_management/        # Airspace Loader and Flight Data Checker
-│       │   ├── airspace_restrictions/  # Restrictions Analyst
 │       │   ├── surveillance_conflict/  # Aircraft Tracker and Conflict Detector
+│       │   ├── case_memory/            # Case Memory Analyst
 │       │   ├── tactical_resolution/    # Flight Change Planner and Route Planner
 │       │   └── reporting/              # ATC Reporter
 │       ├── flows/
-│       │   ├── routing.py             # Pure routing logic
-│       │   └── atc_flow.py            # CrewAI Flow with conditional branch
+│       │   └── routing.py             # Pure routing logic for routers A, B, C
 │       └── reporting/
 │           ├── __init__.py
 │           └── markdown_report.py     # Deterministic Markdown report renderer
 └── tests/
     ├── unit/
     │   ├── test_loaders.py            # Validation & loader test suite
-    │   └── test_conflict_detection.py # Detection & routing tests
+    │   ├── test_conflict_detection.py # Detection tests
+    │   ├── test_routing.py            # Router A, B, C decisions
+    │   ├── test_case_memory.py        # Case retrieval and retention
+    │   ├── test_flow.py               # Flow paths: retry loop, no conflict, invalid input
+    │   └── test_crew_llm.py           # LLM setup for OpenAI-compatible endpoints
     └── integration/
         └── test_sample_scenarios.py   # Integration tests for sample scenarios
 ```
@@ -131,6 +138,21 @@ Outputs will be saved in `data/output/`:
 
 ---
 
+## 4b. Running the CrewAI Flow
+
+```bash
+uv run kickoff                      # sample conflict scenario, deterministic tools only (no LLM key)
+ATC_MAS_RUN_CREWS=1 uv run kickoff  # also kick off each crew's LLM agents and print their answers
+crewai flow plot                    # write the flow diagram to docs/task2/flow_plot/atc_flow.html
+```
+
+The LLM run needs a model in `.env` (see `.env.example`). For an OpenAI-compatible endpoint set
+`OPENAI_BASE_URL`, `OPENAI_API_KEY` and `ATC_MAS_LLM_MODEL=openai/<model name>`.
+A missing or broken case base (`data/output/cases.json`) never stops the run: it is ignored
+with a warning.
+
+---
+
 ## 5. Running Automated Tests
 
 Run the full pytest suite via `uv`:
@@ -139,10 +161,11 @@ Run the full pytest suite via `uv`:
 uv run pytest -v
 ```
 
-All 14 unit and integration tests pass cleanly, verifying:
+All 48 unit and integration tests pass cleanly, verifying:
 - GraphML & JSON loading, field validation, and error reporting.
 - Sample scenarios producing exactly 1, 0, and 2 conflicts as expected.
 - Rejection of unknown waypoints, missing edges, duplicate aircraft IDs, and short routes.
+- Every router decision, the retry loop of the flow, and case retrieval and retention.
 
 ---
 
@@ -152,9 +175,10 @@ All 14 unit and integration tests pass cleanly, verifying:
 |---|---|---|
 | **Data Management Crew** | Implemented | Validates airspace graph and flight plans |
 | **Surveillance & Conflict Crew** | Implemented | Executes deterministic separation monitoring |
+| **Case Memory Crew** | Implemented | Retrieves similar past resolutions (`retrieve_cases`) and retains re-checked ones |
 | **Tactical Resolution Crew** | Scaffold / Placeholder | Maneuver planning returns `NOT_IMPLEMENTED` |
 | **Reporting Crew** | Implemented | Assembles structured results into reports |
-| **ATC Flow & Router** | Implemented | Conditional routing based on `has_conflicts` |
+| **ATC Flow & Routers** | Implemented | `main.py`: routers A, B, C with a retry loop (at most 2 attempts) |
 
 ### Key Assumptions & Safety Notes
 - Lateral separation minimum: **5.0 NM**, Vertical separation minimum: **1,000 ft**.

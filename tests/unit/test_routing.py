@@ -6,7 +6,6 @@ from atc_mas.flows.routing import (
     route_detection,
     route_inputs,
     route_recheck,
-    route_restrictions,
 )
 from atc_mas.models import Conflict, ConflictDetectionResult, IssueCode, ValidationIssue
 
@@ -30,41 +29,21 @@ def test_route_inputs():
     assert route_inputs([]) == Route.INPUT_VALID
 
 
-@pytest.mark.parametrize(
-    ("path", "expected"),
-    [
-        ("data/input/restrictions.json", Route.CHECK_RESTRICTIONS),
-        (None, Route.NO_RESTRICTIONS),
-        ("", Route.NO_RESTRICTIONS),
-    ],
-)
-def test_route_restrictions(path, expected):
-    assert route_restrictions(path) == expected
+def test_route_detection():
+    assert route_detection(CLEAR) == Route.NO_RESOLUTION_NEEDED
+    assert route_detection(CONFLICTING) == Route.RESOLUTION_NEEDED
 
 
 @pytest.mark.parametrize(
-    ("detection", "violations", "expected"),
+    ("detection", "attempts", "expected"),
     [
-        (CLEAR, 0, Route.NO_RESOLUTION_NEEDED),
-        (CONFLICTING, 0, Route.RESOLUTION_NEEDED),
-        (CLEAR, 1, Route.RESOLUTION_NEEDED),
+        (CLEAR, 1, Route.ALL_RESOLVED),
+        (CLEAR, MAX_RESOLUTION_ATTEMPTS, Route.ALL_RESOLVED),
+        (CONFLICTING, 1, Route.RETRY_RESOLUTION),
+        (CONFLICTING, MAX_RESOLUTION_ATTEMPTS, Route.NOT_CLEARED),
+        (INVALID, 1, Route.RETRY_RESOLUTION),
+        (INVALID, MAX_RESOLUTION_ATTEMPTS, Route.NOT_CLEARED),
     ],
 )
-def test_route_detection(detection, violations, expected):
-    assert route_detection(detection, violation_count=violations) == expected
-
-
-@pytest.mark.parametrize(
-    ("detection", "violations", "attempts", "expected"),
-    [
-        (CLEAR, 0, 1, Route.ALL_RESOLVED),
-        (CONFLICTING, 0, 1, Route.RETRY_RESOLUTION),
-        (CLEAR, 1, 1, Route.RETRY_RESOLUTION),
-        (CONFLICTING, 0, MAX_RESOLUTION_ATTEMPTS, Route.NOT_CLEARED),
-        (CLEAR, 1, MAX_RESOLUTION_ATTEMPTS, Route.NOT_CLEARED),
-        (INVALID, 0, 1, Route.RETRY_RESOLUTION),
-        (INVALID, 0, MAX_RESOLUTION_ATTEMPTS, Route.NOT_CLEARED),
-    ],
-)
-def test_route_recheck(detection, violations, attempts, expected):
-    assert route_recheck(detection, attempts=attempts, violation_count=violations) == expected
+def test_route_recheck(detection, attempts, expected):
+    assert route_recheck(detection, attempts=attempts) == expected

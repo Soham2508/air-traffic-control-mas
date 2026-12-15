@@ -148,6 +148,40 @@ class ConflictDetectionResult(BaseModel):
 
 
 # --------------------------------------------------------------------------- #
+# Case memory (case-based reasoning across runs)
+# --------------------------------------------------------------------------- #
+class Encounter(str, Enum):
+    """Encounter geometry, derived from the two conflicting segments."""
+
+    HEAD_ON = "HEAD_ON"
+    SAME_TRACK = "SAME_TRACK"
+    CROSSING = "CROSSING"
+
+
+class ManoeuvreKind(str, Enum):
+    """Manoeuvre types of the resolution catalogue, in preference order."""
+
+    FLIGHT_LEVEL_CHANGE = "FLIGHT_LEVEL_CHANGE"  # value in ft
+    SPEED_CHANGE = "SPEED_CHANGE"  # value in kt
+    DEPARTURE_DELAY = "DEPARTURE_DELAY"  # value in s
+    REROUTE = "REROUTE"  # value unused (0)
+
+
+class Case(_StrictInputModel):
+    """One resolved conflict kept in the case base (``*_cases.json``).
+
+    Only resolutions whose full-traffic re-check passed are retained, so every
+    case describes a manoeuvre that worked for this kind of encounter.
+    """
+
+    case_id: NonEmptyStr
+    encounter: Encounter = Field(strict=False)  # JSON gives the enum as a string
+    vertical_distance_ft: float = Field(ge=0, allow_inf_nan=False)
+    manoeuvre: ManoeuvreKind = Field(strict=False)
+    value: float = Field(allow_inf_nan=False)
+
+
+# --------------------------------------------------------------------------- #
 # Resolution models (tactical resolution is NOT implemented in this scaffold)
 # --------------------------------------------------------------------------- #
 class ResolutionStatus(str, Enum):
@@ -164,6 +198,8 @@ class ResolutionProposal(BaseModel):
     conflict: Conflict
     status: ResolutionStatus
     summary: str
+    manoeuvre: ManoeuvreKind | None = None  # set by the planner; stored as a case once VALIDATED
+    value: float | None = None  # size of the manoeuvre in ft, kt or s
     modified_flight_plans: list[FlightPlan] = Field(default_factory=list)
     validation_notes: list[str] = Field(default_factory=list)
 
@@ -235,9 +271,8 @@ def determine_analysis_status(
     """Derive the overall status from structured data only.
 
     ``CONFLICTS_RESOLVED_VALIDATED`` requires at least one ``VALIDATED``
-    proposal. ``VALIDATED`` is only assigned by
-    :func:`atc_mas.tools.maneuver_planning.validate_resolution`, which re-runs
-    detection on the *whole* modified scenario.
+    proposal. ``VALIDATED`` is only assigned by :func:`atc_mas.main.apply_recheck`,
+    after detection is re-run on the *whole* amended scenario.
     """
     if not detection.is_valid:
         return AnalysisStatus.INVALID_INPUT

@@ -14,7 +14,15 @@ from typing import TypeVar
 import networkx as nx
 from pydantic import BaseModel, ValidationError
 
-from atc_mas.models import Aircraft, FlightPlan, InputFiles, IssueCode, Scenario, ValidationIssue
+from atc_mas.models import (
+    Aircraft,
+    Case,
+    FlightPlan,
+    InputFiles,
+    IssueCode,
+    Scenario,
+    ValidationIssue,
+)
 from atc_mas.validation import validate_aircraft_ids, validate_airspace_graph, validate_scenario
 
 PathLike = str | Path
@@ -62,7 +70,7 @@ def load_airspace_graph(path: PathLike) -> nx.DiGraph:
 # --------------------------------------------------------------------------- #
 # JSON
 # --------------------------------------------------------------------------- #
-def _load_json_records(path: Path, model: type[ModelT]) -> list[ModelT]:
+def _load_json_records(path: Path, model: type[ModelT], allow_empty: bool = False) -> list[ModelT]:
     _require_file(path)
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -77,7 +85,7 @@ def _load_json_records(path: Path, model: type[ModelT]) -> list[ModelT]:
         raise InputValidationError(
             [_issue(IssueCode.SCHEMA_ERROR, f"top-level JSON value must be a list, got {type(raw).__name__}", path.name)]
         )
-    if not raw:
+    if not raw and not allow_empty:
         raise InputValidationError([_issue(IssueCode.EMPTY_INPUT, "list contains no records", path.name)])
 
     records: list[ModelT] = []
@@ -108,6 +116,13 @@ def load_aircraft(path: PathLike) -> list[Aircraft]:
 def load_flight_plans(path: PathLike) -> list[FlightPlan]:
     """Load flight-plan records. Graph/aircraft cross-checks happen in :func:`load_scenario`."""
     return _load_json_records(Path(path), FlightPlan)
+
+
+def load_cases(path: PathLike | None) -> list[Case]:
+    """Load the case base. No path or a missing file means an empty case base."""
+    if not path or not Path(path).is_file():
+        return []
+    return _load_json_records(Path(path), Case, allow_empty=True)
 
 
 # --------------------------------------------------------------------------- #

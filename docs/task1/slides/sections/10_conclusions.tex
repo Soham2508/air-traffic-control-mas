@@ -9,7 +9,7 @@
 \begin{block}{Design Summary}
 \small
 \begin{itemize}
-    \item Five crews, including an independent Safety Validation crew.
+    \item Five crews, including a Case Memory crew that learns across runs.
     \item Eight agents with distinct responsibilities.
     \item Eight deterministic tools; two custom: conflict detection (T4) and manoeuvre calculation (T5).
     \item Three routers; retry loop with $N = 2$.
@@ -34,13 +34,13 @@
 \vspace{0.2cm}
 
 {\footnotesize
-\textbf{Limitations:} simplified kinematics, no learning between runs,
+\textbf{Limitations:} simplified kinematics, learning limited to re-using validated fixes,
 sector capacity left as future work.
 }
 
 \vspace{0.3cm}
 
 \centering
-\textbf{Tools compute, agents decide: nothing is cleared without independent validation.}
+\textbf{Tools compute, agents decide: nothing is cleared without a full-traffic re-check.}
 
 \end{frame}
