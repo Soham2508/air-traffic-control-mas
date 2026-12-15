@@ -83,6 +83,7 @@ The order of preference reflects how much each manoeuvre changes the original fl
 A selected manoeuvre always removes its conflict and never creates a new one. Each step therefore closes at least one conflict, so the procedure always finishes, after at most as many steps as there were conflicts.
 
 \subsubsection{Validation and Retry Rule}\label{sec:retry-rule}
+% placeholder: Agent~7 (Restrictions Analyst) and RESTRICTION_VIOLATION in this subsection assume option A1; revisit after the crew decision
 
 The amended flight plans go back through the same checks as the original ones. Agent~4 (Conflict Detector) re-runs T4 on the full set of amended flight plans. When the restrictions file is provided, Agent~7 (Restrictions Analyst) also re-runs T7 on every amended flight. Conflict detection therefore exists only once in the system, and the same code decides whether a conflict exists before and after resolution. Aircraft limits are not checked again: T5 only builds candidates within the limits of Table~\ref{tab:manoeuvres}, and it writes the amended flight plans itself from the selected candidate, so no LLM agent retypes a value.
 
@@ -90,7 +91,6 @@ After the re-check, each \texttt{PROPOSED} manoeuvre is marked \texttt{VALIDATED
 \begin{itemize}
     \item \texttt{SECONDARY\_CONFLICT}: the modified flight is in conflict with another aircraft (T4);
     \item \texttt{TARGET\_NOT\_RESOLVED}: the original conflict still exists (T4);
-    % placeholder: assumes the Airspace Restrictions crew (option A1); revisit after the crew decision
     \item \texttt{RESTRICTION\_VIOLATION}: the modified flight uses a closed waypoint, segment or flight level during its active window (T7, only when the restrictions file is provided).
 \end{itemize}
 Since T5 tests every candidate against all the traffic, and Agents~5 and~6 avoid the elements that Agent~7 has blocked, rejections should be rare. The re-check confirms the plan as a whole once all manoeuvres are combined, and it catches an agent that selects a manoeuvre outside the ranked list.
